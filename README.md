@@ -25,6 +25,8 @@ fn main() -> int {
 - Generics
 - Manual memory management with arenas, and no garbage collector
 - No null pointers and no exceptions
+- Integer overflow and out-of-bounds access stop the program
+- Results can't be ignored by accident
 - Optional semicolons
 - Direct calls to C functions
 
@@ -33,11 +35,11 @@ The first compiler is written in Scala 3. It translates `tre` to C, which clang 
 ## Roadmap
 
 - [ ] 1. Functions and integers: the program above exits with 42
-- [ ] 2. Variables, `if`, loops, type inference and good error messages
-- [ ] 3. Structs, pointers, slices and strings
+- [ ] 2. Variables, `if`, loops, type inference, sized integers and clear error messages
+- [ ] 3. Structs, pointers, methods, slices, strings, arenas and C calls
 - [ ] 4. Tagged unions and `match`
-- [ ] 5. Generics, arenas, `List` and `Map`
-- [ ] 6. Modules, methods, C interop and file I/O
+- [ ] 5. Generics and a small standard library: `Option`, `Result`, `List` and `Map`
+- [ ] 6. Modules, file I/O and program arguments
 - [ ] 7. A few real programs written in `tre`
 - [ ] 8. The compiler rewritten in `tre`, able to reproduce itself
 
