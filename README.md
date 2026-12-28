@@ -44,3 +44,7 @@ The first compiler is written in Scala 3. It translates `tre` to C, which clang 
 ## How it's made
 
 The compiler is mostly written by hand. AI agents help with guidance, reviews, tests and build setup; their instructions are in [AGENTS.md](AGENTS.md).
+
+## License
+
+[MIT](LICENSE)
