@@ -6,6 +6,8 @@ import scala.collection.mutable.ArrayBuffer
 def parse(tokens: ArrayBuffer[lexer.Token]): tree.Program =
   Parser(tokens).parseProgram()
 
+private val comparisonPower = 3
+
 private class Parser(tokens: ArrayBuffer[lexer.Token]):
   var idx = 0
   // Whether a newline ends an expression. Off directly inside parentheses.
@@ -29,8 +31,7 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
       else if at(lexer.TokenKind.LeftBrace) then
         None
       else failHere("expected -> or {")
-    if at(lexer.TokenKind.LeftBrace) then expectSameLine("{ must be on the same line as function declaration")
-    val body = parseBlock()
+    val body = parseAttachedBlock("{ must be on the same line as function declaration")
     tree.FunctionDecl(name.position, name.text, parameters, returnType, body)
 
   def parseParameters(): ArrayBuffer[tree.Parameter] =
@@ -54,6 +55,11 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
     tree.TypeName(name.position, name.text)
 
   // Statements
+
+  // A block whose { must be on the line of what it belongs to.
+  def parseAttachedBlock(message: String): tree.Block =
+    if at(lexer.TokenKind.LeftBrace) then expectSameLine(message)
+    parseBlock()
 
   def parseBlock(): tree.Block =
     val statements = ArrayBuffer[tree.Stmt]()
@@ -109,15 +115,29 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
   // Takes only operators that bind tighter than minPower.
   def parseExpr(minPower: Int): tree.Expr =
     var left = parsePrefix()
+    // Kept here, because parentheses leave no node in the tree.
+    var compared = false
     while power(current().kind) > minPower && !newlineStops() do
-      val op = advance()
-      val right = parseExpr(power(op.kind))
-      left = tree.Expr(op.position, tree.ExprKind.Binary(parseBinaryOp(op.kind), left, right))
+      val comparing = power(current().kind) == comparisonPower
+      if compared && comparing then failHere("comparisons cannot be chained")
+      compared = comparing
+      left = parseInfix(left)
     left
+
+  def parseInfix(left: tree.Expr): tree.Expr =
+    val op = advance()
+    val right = parseExpr(power(op.kind))
+    tree.Expr(op.position, infixKind(op.kind, left, right))
+
+  def infixKind(kind: lexer.TokenKind, left: tree.Expr, right: tree.Expr): tree.ExprKind = kind match
+    case lexer.TokenKind.AmpersandAmpersand => tree.ExprKind.And(left, right)
+    case lexer.TokenKind.PipePipe => tree.ExprKind.Or(left, right)
+    case _ => tree.ExprKind.Binary(parseBinaryOp(kind), left, right)
 
   def parsePrefix(): tree.Expr =
     current().kind match
       case lexer.TokenKind.Minus => parseMinus()
+      case lexer.TokenKind.Bang => parseNot()
       case lexer.TokenKind.Return => parseReturn()
       case _ => parsePostfix()
 
@@ -128,6 +148,10 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
       if at(lexer.TokenKind.Int) then tree.ExprKind.IntLiteral(minus.text + advance().text)
       else tree.ExprKind.Negate(parsePrefix())
     tree.Expr(minus.position, kind)
+
+  def parseNot(): tree.Expr =
+    val bang = advance()
+    tree.Expr(bang.position, tree.ExprKind.Not(parsePrefix()))
 
   def parseReturn(): tree.Expr =
     val keyword = advance()
@@ -155,6 +179,8 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
     current().kind match
       case lexer.TokenKind.Int => parseIntLiteral()
       case lexer.TokenKind.Name => parseName()
+      case lexer.TokenKind.True | lexer.TokenKind.False => parseBoolLiteral()
+      case lexer.TokenKind.If => parseIf()
       case lexer.TokenKind.LeftParen => parseGrouped()
       case lexer.TokenKind.LeftBrace => parseNestedBlock()
       case _ => failHere("expected an expression")
@@ -163,6 +189,11 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
     val token = advance()
     tree.Expr(token.position, tree.ExprKind.IntLiteral(token.text))
 
+  def parseBoolLiteral(): tree.Expr =
+    val token = advance()
+    val value = token.kind == lexer.TokenKind.True
+    tree.Expr(token.position, tree.ExprKind.BoolLiteral(value))
+
   def parseName(): tree.Expr =
     val token = advance()
     tree.Expr(token.position, tree.ExprKind.Name(token.text))
@@ -170,17 +201,36 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
   def parseGrouped(): tree.Expr =
     val pos = current().position
     val saved = openParen()
-    if at(lexer.TokenKind.RightParen) then
-      closeParen(saved, "expected )")
-      tree.Expr(pos, tree.ExprKind.Unit)
-    else
-      val inner = parseExpr(0)
-      closeParen(saved, "expected )")
-      inner
+    val inner =
+      if at(lexer.TokenKind.RightParen) then tree.Expr(pos, tree.ExprKind.Unit)
+      else parseExpr(0)
+    closeParen(saved, "expected )")
+    inner
 
   def parseNestedBlock(): tree.Expr =
     val block = parseBlock()
     tree.Expr(block.pos, tree.ExprKind.Nested(block))
+
+  def parseIf(): tree.Expr =
+    val keyword = advance()
+    val condition = parseExpr(0)
+    val body = parseAttachedBlock("{ must be on the same line as if")
+    val kind = tree.ExprKind.If(condition, body, parseElse())
+    tree.Expr(keyword.position, kind)
+
+  // The else may start the line after the }.
+  def parseElse(): Option[tree.Expr] =
+    if !at(lexer.TokenKind.Else) then None
+    else
+      advance()
+      Some(parseElseBranch())
+
+  def parseElseBranch(): tree.Expr =
+    if at(lexer.TokenKind.If) then parseIf()
+    else if at(lexer.TokenKind.LeftBrace) then
+      expectSameLine("{ must be on the same line as else")
+      parseNestedBlock()
+    else failHere("expected { or if")
 
   def parseBinaryOp(kind: lexer.TokenKind): ops.BinaryOp = kind match
     case lexer.TokenKind.Plus => ops.BinaryOp.Add
@@ -193,6 +243,12 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
     case lexer.TokenKind.Ampersand => ops.BinaryOp.BitAnd
     case lexer.TokenKind.Pipe => ops.BinaryOp.BitOr
     case lexer.TokenKind.Caret => ops.BinaryOp.BitXor
+    case lexer.TokenKind.EqualEqual => ops.BinaryOp.Equal
+    case lexer.TokenKind.BangEqual => ops.BinaryOp.NotEqual
+    case lexer.TokenKind.Less => ops.BinaryOp.Less
+    case lexer.TokenKind.LessEqual => ops.BinaryOp.LessEqual
+    case lexer.TokenKind.Greater => ops.BinaryOp.Greater
+    case lexer.TokenKind.GreaterEqual => ops.BinaryOp.GreaterEqual
     case _ => failHere("expected an operator")
 
   // Reading tokens
@@ -250,6 +306,11 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
 
 // How tightly an infix operator binds; 0 means the token is not one.
 private def power(kind: lexer.TokenKind): Int = kind match
+  case lexer.TokenKind.PipePipe => 1
+  case lexer.TokenKind.AmpersandAmpersand => 2
+  case lexer.TokenKind.EqualEqual | lexer.TokenKind.BangEqual => comparisonPower
+  case lexer.TokenKind.Less | lexer.TokenKind.LessEqual => comparisonPower
+  case lexer.TokenKind.Greater | lexer.TokenKind.GreaterEqual => comparisonPower
   case lexer.TokenKind.Pipe => 4
   case lexer.TokenKind.Caret => 5
   case lexer.TokenKind.Ampersand => 6
