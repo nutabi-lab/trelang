@@ -48,7 +48,7 @@ The lexer only records on each token whether a newline came before it. The parse
 2. After an infix operator, `=`, `=>` or `,`, a newline is ignored.
 3. Entering `{` turns newlines back on; leaving it restores the previous setting.
 4. Parameters and arguments are separated by commas, with none after the last. Struct fields, variants and match arms are separated by a comma or a newline.
-5. An opening `{` is on the same line as its `fn`, `if`, `while`, `for` or `match`. `else` may start the line after `}`. `else if` is allowed.
+5. An opening `{` is on the same line as its `fn`, `if`, `else`, `while`, `for` or `match`. `else` may start the line after `}`. `else if` is allowed, also with a newline between the two.
 6. `;` means exactly what a newline between statements means. Extra ones are allowed, like empty lines.
 7. A statement may not start with `-` followed by a space.
 8. The value of `return` starts on the same line. There is none before a newline, `}`, `)`, `,` or `;`.
