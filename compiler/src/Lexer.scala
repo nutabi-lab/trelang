@@ -26,18 +26,8 @@ case class Token(
   newlineBefore: Boolean
 )
 
-private def isWhitespace(c: Char): Boolean = c == ' ' || c == '\r' || c == '\t'
-private def isLetter(c: Char): Boolean =
-  (c >= 'a' && c <= 'z') ||
-  (c >= 'A' && c <= 'Z') ||
-  c == '_'
-private def isDigit(c: Char): Boolean = c >= '0' && c <= '9'
-private def startsComment(a: Char, b: Char): Boolean = a == '/' && b == '/'
-
-// A character outside printable ASCII may be one byte of a longer one, so show its number.
-private def unexpected(c: Char): String =
-  if c >= ' ' && c <= '~' then "unexpected character " + c
-  else "unexpected byte " + c.toInt
+def lex(source: String, file: Int): ArrayBuffer[Token] =
+  Lexer(source, file).run()
 
 private class Lexer(source: String, file: Int):
   var idx = 0
@@ -148,5 +138,15 @@ private class Lexer(source: String, file: Int):
   def peek(): Char = if idx + 1 < sourceLength then source.charAt(idx + 1) else '\u0000'
   def position(): errors.Pos = errors.Pos(file, line, idx - lineStart + 1)
 
-def lex(source: String, file: Int): ArrayBuffer[Token] =
-  Lexer(source, file).run()
+private def isWhitespace(c: Char): Boolean = c == ' ' || c == '\r' || c == '\t'
+private def isLetter(c: Char): Boolean =
+  (c >= 'a' && c <= 'z') ||
+  (c >= 'A' && c <= 'Z') ||
+  c == '_'
+private def isDigit(c: Char): Boolean = c >= '0' && c <= '9'
+private def startsComment(a: Char, b: Char): Boolean = a == '/' && b == '/'
+
+// A character outside printable ASCII may be one byte of a longer one, so show its number.
+private def unexpected(c: Char): String =
+  if c >= ' ' && c <= '~' then "unexpected character " + c
+  else "unexpected byte " + c.toInt

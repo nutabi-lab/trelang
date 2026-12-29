@@ -2,57 +2,14 @@ package parser
 
 import scala.collection.mutable.ArrayBuffer
 
-// How tightly an infix operator binds; 0 means the token is not one.
-private def power(kind: lexer.TokenKind): Int = kind match
-  case lexer.TokenKind.Pipe => 4
-  case lexer.TokenKind.Caret => 5
-  case lexer.TokenKind.Ampersand => 6
-  case lexer.TokenKind.LeftShift | lexer.TokenKind.RightShift => 7
-  case lexer.TokenKind.Plus | lexer.TokenKind.Minus => 8
-  case lexer.TokenKind.Star | lexer.TokenKind.Slash | lexer.TokenKind.Percent => 9
-  case _ => 0
+// Turns the tokens of one file, which end with Eof, into its syntax tree.
+def parse(tokens: ArrayBuffer[lexer.Token]): tree.Program =
+  Parser(tokens).parseProgram()
 
 private class Parser(tokens: ArrayBuffer[lexer.Token]):
   var idx = 0
   // Whether a newline ends an expression. Off directly inside parentheses.
   var newlineEnds = true
-
-  // Reading tokens
-
-  def current(): lexer.Token = tokens(idx)
-  def at(kind: lexer.TokenKind): Boolean = current().kind == kind
-  def newlineStops(): Boolean = newlineEnds && current().newlineBefore
-  def failHere(message: String): Nothing = errors.fail(current().position, message)
-
-  def advance(): lexer.Token =
-    val token = current()
-    idx += 1
-    token
-
-  def expect(kind: lexer.TokenKind, message: String): lexer.Token =
-    if !at(kind) then failHere(message)
-    advance()
-
-  def expectSameLine(message: String): Unit =
-    if current().newlineBefore then failHere(message)
-
-  def expectStatementEnd(): Unit =
-    if !at(lexer.TokenKind.Semicolon) && !at(lexer.TokenKind.RightBrace) && !current().newlineBefore then
-      failHere("expected ;, }, or newline")
-
-  def skipSemicolons(): Unit =
-    while at(lexer.TokenKind.Semicolon) do advance()
-
-  // Returns the old newlineEnds, for closeParen to restore.
-  def openParen(): Boolean =
-    expect(lexer.TokenKind.LeftParen, "expected (")
-    val saved = newlineEnds
-    newlineEnds = false
-    saved
-
-  def closeParen(saved: Boolean, message: String): Unit =
-    expect(lexer.TokenKind.RightParen, message)
-    newlineEnds = saved
 
   // Functions
 
@@ -184,6 +141,49 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
     case lexer.TokenKind.Caret => ops.BinaryOp.BitXor
     case _ => failHere("expected an operator")
 
-// Turns the tokens of one file, which end with Eof, into its syntax tree.
-def parse(tokens: ArrayBuffer[lexer.Token]): tree.Program =
-  Parser(tokens).parseProgram()
+  // Reading tokens
+
+  def expectStatementEnd(): Unit =
+    if !at(lexer.TokenKind.Semicolon) && !at(lexer.TokenKind.RightBrace) && !current().newlineBefore then
+      failHere("expected ;, }, or newline")
+
+  def skipSemicolons(): Unit =
+    while at(lexer.TokenKind.Semicolon) do advance()
+
+  // Returns the old newlineEnds, for closeParen to restore.
+  def openParen(): Boolean =
+    expect(lexer.TokenKind.LeftParen, "expected (")
+    val saved = newlineEnds
+    newlineEnds = false
+    saved
+
+  def closeParen(saved: Boolean, message: String): Unit =
+    expect(lexer.TokenKind.RightParen, message)
+    newlineEnds = saved
+
+  def expectSameLine(message: String): Unit =
+    if current().newlineBefore then failHere(message)
+
+  def expect(kind: lexer.TokenKind, message: String): lexer.Token =
+    if !at(kind) then failHere(message)
+    advance()
+
+  def advance(): lexer.Token =
+    val token = current()
+    idx += 1
+    token
+
+  def current(): lexer.Token = tokens(idx)
+  def at(kind: lexer.TokenKind): Boolean = current().kind == kind
+  def newlineStops(): Boolean = newlineEnds && current().newlineBefore
+  def failHere(message: String): Nothing = errors.fail(current().position, message)
+
+// How tightly an infix operator binds; 0 means the token is not one.
+private def power(kind: lexer.TokenKind): Int = kind match
+  case lexer.TokenKind.Pipe => 4
+  case lexer.TokenKind.Caret => 5
+  case lexer.TokenKind.Ampersand => 6
+  case lexer.TokenKind.LeftShift | lexer.TokenKind.RightShift => 7
+  case lexer.TokenKind.Plus | lexer.TokenKind.Minus => 8
+  case lexer.TokenKind.Star | lexer.TokenKind.Slash | lexer.TokenKind.Percent => 9
+  case _ => 0

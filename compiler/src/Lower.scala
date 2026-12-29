@@ -2,6 +2,13 @@ package lower
 
 import scala.collection.mutable.ArrayBuffer
 
+// Turns the typed tree into the intermediate representation.
+// Functions keep their order, so the indexes in calls stay valid.
+def lower(program: typed.TypedProgram): ir.Program =
+  val functions = ArrayBuffer[ir.Function]()
+  for function <- program.functions do functions.append(Lowerer(function).lowerFunction())
+  ir.Program(functions)
+
 // Lowers one function, so temporaries are numbered from 0 in each.
 private class Lowerer(function: typed.TypedFunction):
   val instructions = ArrayBuffer[ir.Instruction]()
@@ -22,15 +29,6 @@ private class Lowerer(function: typed.TypedFunction):
       function.returnType,
       ArrayBuffer(block)
     )
-
-  // Makes a temporary and returns its number.
-  def newTemp(typeId: Int): Int =
-    val temp = tempTypes.length
-    tempTypes.append(typeId)
-    temp
-
-  def emit(pos: errors.Pos, kind: ir.InstructionKind): Unit =
-    instructions.append(ir.Instruction(pos, kind))
 
   // Returns the temporary that holds the value.
   // Operands and arguments are lowered left to right, which fixes the order they run in.
@@ -54,9 +52,11 @@ private class Lowerer(function: typed.TypedFunction):
       emit(expr.pos, ir.InstructionKind.Call(target, callee, temps))
       target
 
-// Turns the typed tree into the intermediate representation.
-// Functions keep their order, so the indexes in calls stay valid.
-def lower(program: typed.TypedProgram): ir.Program =
-  val functions = ArrayBuffer[ir.Function]()
-  for function <- program.functions do functions.append(Lowerer(function).lowerFunction())
-  ir.Program(functions)
+  // Makes a temporary and returns its number.
+  def newTemp(typeId: Int): Int =
+    val temp = tempTypes.length
+    tempTypes.append(typeId)
+    temp
+
+  def emit(pos: errors.Pos, kind: ir.InstructionKind): Unit =
+    instructions.append(ir.Instruction(pos, kind))

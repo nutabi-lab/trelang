@@ -14,26 +14,10 @@ private enum Binding:
   case Local(index: Int)
   case Function(index: Int)
 
-// Joins strings here only, because tre has no + on str.
-private def failName(pos: errors.Pos, message: String, name: String): Nothing =
-  errors.fail(pos, message + ": " + name)
-
-private def typeId(typeName: tree.TypeName): Int = typeName.name match
-  case "int" => typed.intType
-  case _ => failName(typeName.pos, "undefined type", typeName.name)
-
-private def parseInt(pos: errors.Pos, text: String): Long =
-  val start = if text(0) == '-' then 1 else 0
-  val failMessage = if start == 0 then "number too large" else "number too small"
-  var value = 0L
-  for idx <- start until text.length() do
-    val digit = text(idx) - '0'
-    // Checked before the multiplication, which could overflow.
-    if value < (Long.MinValue + digit) / 10 then failName(pos, failMessage, text)
-    value = value * 10 - digit
-  if start == 1 then value
-  else if value == Long.MinValue then failName(pos, failMessage, text)
-  else -value
+// Checks names, types and argument counts, and builds the typed tree.
+// file is only for the error about a missing main, which has no better position.
+def check(program: tree.Program, file: Int): typed.TypedProgram =
+  Checker(program, file).checkProgram()
 
 private class Checker(program: tree.Program, file: Int):
   val functionIndexes = LinkedHashMap[String, Int]()
@@ -200,7 +184,23 @@ private class Checker(program: tree.Program, file: Int):
     else if functionIndexes.contains(name) then Binding.Function(functionIndexes(name))
     else failName(pos, "undefined name", name)
 
-// Checks names, types and argument counts, and builds the typed tree.
-// file is only for the error about a missing main, which has no better position.
-def check(program: tree.Program, file: Int): typed.TypedProgram =
-  Checker(program, file).checkProgram()
+// Joins strings here only, because tre has no + on str.
+private def failName(pos: errors.Pos, message: String, name: String): Nothing =
+  errors.fail(pos, message + ": " + name)
+
+private def typeId(typeName: tree.TypeName): Int = typeName.name match
+  case "int" => typed.intType
+  case _ => failName(typeName.pos, "undefined type", typeName.name)
+
+private def parseInt(pos: errors.Pos, text: String): Long =
+  val start = if text(0) == '-' then 1 else 0
+  val failMessage = if start == 0 then "number too large" else "number too small"
+  var value = 0L
+  for idx <- start until text.length() do
+    val digit = text(idx) - '0'
+    // Checked before the multiplication, which could overflow.
+    if value < (Long.MinValue + digit) / 10 then failName(pos, failMessage, text)
+    value = value * 10 - digit
+  if start == 1 then value
+  else if value == Long.MinValue then failName(pos, failMessage, text)
+  else -value

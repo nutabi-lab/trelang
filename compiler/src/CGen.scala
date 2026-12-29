@@ -2,6 +2,11 @@ package cgen
 
 import scala.collection.mutable.ArrayBuffer
 
+// Turns the intermediate representation into C.
+// files holds the path of each source file, indexed by Pos.file, with one character per byte.
+def generate(program: ir.Program, files: ArrayBuffer[String]): String =
+  CGenerator(program, files).run()
+
 // Each method emits its piece of C: it appends it to out.
 private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
   val out = StringBuilder()
@@ -241,8 +246,3 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
   def emit(text: String): Unit = out.append(text)
 
   def emitInt(value: Long): Unit = out.append(value)
-
-// Turns the intermediate representation into C.
-// files holds the path of each source file, indexed by Pos.file, with one character per byte.
-def generate(program: ir.Program, files: ArrayBuffer[String]): String =
-  CGenerator(program, files).run()
