@@ -118,5 +118,5 @@ private class Lowerer(function: typed.TypedFunction):
 
   // Closes the current block, if inside one.
   def terminate(terminator: ir.Terminator): Unit =
-    if inBlock then blocks.append(ir.Block(instructions, terminator))
+    if inBlock then blocks.append(ir.Block(0, instructions, terminator))
     inBlock = false
