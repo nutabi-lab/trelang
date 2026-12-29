@@ -2,18 +2,18 @@ package cgen
 
 import scala.collection.mutable.ArrayBuffer
 
-// Each method appends its piece of C to out.
+// Each method emits its piece of C: it appends it to out.
 private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
   val out = StringBuilder()
 
   // C needs a function declared before it is called, so all declarations come first.
   def run(): String =
-    out.append("#include \"tre_runtime.h\"\n\n")
+    emit("#include \"tre_runtime.h\"\n\n")
     for function <- program.functions do
       declaration(function)
-      out.append(";\n")
+      emit(";\n")
     for function <- program.functions do
-      out.append('\n')
+      emit("\n")
       definition(function)
     out.toString
 
@@ -22,51 +22,51 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
   // Without the ; or the body that follows it.
   def declaration(function: ir.Function): Unit =
     cType(function.returnType)
-    out.append(' ')
+    emit(" ")
     functionName(function)
-    out.append('(')
+    emit("(")
     // In C, () would leave the parameters unspecified.
-    if function.paramCount == 0 then out.append("void")
+    if function.paramCount == 0 then emit("void")
     else parameters(function)
-    out.append(')')
+    emit(")")
 
   def parameters(function: ir.Function): Unit =
     for index <- 0 until function.paramCount do
-      if index > 0 then out.append(", ")
+      if index > 0 then emit(", ")
       typedTemp(function, index)
 
   def definition(function: ir.Function): Unit =
     declaration(function)
-    out.append(" {\n")
+    emit(" {\n")
     temporaries(function)
     for block <- function.blocks do blockBody(block)
-    out.append("}\n")
+    emit("}\n")
 
   // The parameters are already declared. An empty line separates the rest from the statements.
   def temporaries(function: ir.Function): Unit =
     for index <- function.paramCount until function.tempTypes.length do
-      out.append("    ")
+      emit("    ")
       typedTemp(function, index)
-      out.append(";\n")
-    if function.tempTypes.length > function.paramCount then out.append('\n')
+      emit(";\n")
+    if function.tempTypes.length > function.paramCount then emit("\n")
 
   // Statements
 
   def blockBody(block: ir.Block): Unit =
     for instruction <- block.instructions do
-      out.append("    ")
+      emit("    ")
       statement(instruction)
-      out.append('\n')
-    out.append("    ")
+      emit("\n")
+    emit("    ")
     terminator(block.terminator)
-    out.append('\n')
+    emit("\n")
 
   def statement(instruction: ir.Instruction): Unit = instruction.kind match
     case ir.InstructionKind.IntConst(target, value) =>
       assign(target)
-      if value == Long.MinValue then out.append("INT64_MIN")
-      else out.append(value)
-      out.append(';')
+      if value == Long.MinValue then emit("INT64_MIN")
+      else emitInt(value)
+      emit(";")
     case ir.InstructionKind.Binary(target, op, left, right) => op match
       case ops.BinaryOp.Add | ops.BinaryOp.Sub | ops.BinaryOp.Mul =>
         checkedBuiltin(instruction.pos, target, op, left, right)
@@ -81,9 +81,9 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
     case ir.InstructionKind.Call(target, callee, arguments) =>
       assign(target)
       functionName(program.functions(callee))
-      out.append('(')
+      emit("(")
       temps(arguments)
-      out.append(");")
+      emit(");")
 
   // The builtin stores the result in target and returns whether it overflowed.
   def checkedBuiltin(pos: errors.Pos, target: Int, op: ops.BinaryOp, left: Int, right: Int): Unit =
@@ -92,13 +92,13 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
       case ops.BinaryOp.Sub => "if (__builtin_sub_overflow("
       case ops.BinaryOp.Mul => "if (__builtin_mul_overflow("
       case _ => errors.fail(pos, "internal error: operator without a builtin")
-    out.append(builtin)
+    emit(builtin)
     temp(left)
-    out.append(", ")
+    emit(", ")
     temp(right)
-    out.append(", &")
+    emit(", &")
     temp(target)
-    out.append("))\n        ")
+    emit("))\n        ")
     panic(pos, "integer overflow")
 
   def checkedDivRem(pos: errors.Pos, target: Int, op: ops.BinaryOp, left: Int, right: Int): Unit =
@@ -108,11 +108,11 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
   def checkedShiftLeft(pos: errors.Pos, target: Int, left: Int, right: Int): Unit =
     preShiftCheck(pos, right)
     temp(target)
-    out.append(" = (int64_t)((uint64_t)")
+    emit(" = (int64_t)((uint64_t)")
     temp(left)
-    out.append(" << ")
+    emit(" << ")
     temp(right)
-    out.append(");")
+    emit(");")
 
   def checkedShiftRight(pos: errors.Pos, target: Int, left: Int, right: Int): Unit =
     preShiftCheck(pos, right)
@@ -123,101 +123,107 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
 
   def uncheckedSimpleBinary(target: Int, op: ops.BinaryOp, left: Int, right: Int): Unit =
     temp(target)
-    out.append(" = ")
+    emit(" = ")
     temp(left)
-    out.append(' ')
-    out.append(ops.symbol(op))
-    out.append(' ')
+    emit(" ")
+    emit(ops.symbol(op))
+    emit(" ")
     temp(right)
-    out.append(';')
+    emit(";")
 
   def preDivRemCheck(pos: errors.Pos, left: Int, right: Int): Unit =
-    out.append("if (")
+    emit("if (")
     temp(right)
-    out.append(" == 0)\n        ")
+    emit(" == 0)\n        ")
     panic(pos, "division by zero")
-    out.append("\n    if (")
+    emit("\n    if (")
     temp(left)
-    out.append(" == INT64_MIN && ")
+    emit(" == INT64_MIN && ")
     temp(right)
-    out.append(" == -1)\n        ")
+    emit(" == -1)\n        ")
     panic(pos, "integer overflow")
-    out.append("\n    ")
+    emit("\n    ")
 
   def preShiftCheck(pos: errors.Pos, right: Int): Unit =
-    out.append("if (")
+    emit("if (")
     temp(right)
-    out.append(" < 0 || ")
+    emit(" < 0 || ")
     temp(right)
-    out.append(" > 63)\n        ")
+    emit(" > 63)\n        ")
     panic(pos, "shift out of range")
-    out.append("\n    ")
+    emit("\n    ")
 
   def terminator(terminator: ir.Terminator): Unit = terminator match
     case ir.Terminator.Return(value) =>
-      out.append("return ")
+      emit("return ")
       temp(value)
-      out.append(';')
+      emit(";")
 
   // message must not need escaping.
   def panic(pos: errors.Pos, message: String): Unit =
-    out.append("rt_panic(")
+    emit("rt_panic(")
     cString(files(pos.file))
-    out.append(", ")
-    out.append(pos.line)
-    out.append(", ")
-    out.append(pos.column)
-    out.append(", \"")
-    out.append(message)
-    out.append("\");")
+    emit(", ")
+    emitInt(pos.line)
+    emit(", ")
+    emitInt(pos.column)
+    emit(", \"")
+    emit(message)
+    emit("\");")
 
   // Names and types
 
   def assign(target: Int): Unit =
     temp(target)
-    out.append(" = ")
+    emit(" = ")
 
   def typedTemp(function: ir.Function, index: Int): Unit =
     cType(function.tempTypes(index))
-    out.append(' ')
+    emit(" ")
     temp(index)
 
   def temps(indexes: ArrayBuffer[Int]): Unit =
     for i <- 0 until indexes.length do
-      if i > 0 then out.append(", ")
+      if i > 0 then emit(", ")
       temp(indexes(i))
 
   def temp(index: Int): Unit =
-    out.append('t')
-    out.append(index)
+    emit("t")
+    emitInt(index)
 
   // The prefix keeps the program's names apart from C's.
   def functionName(function: ir.Function): Unit =
-    out.append("tre_")
-    out.append(function.name)
+    emit("tre_")
+    emit(function.name)
 
   // An unknown type is a mistake in the compiler, not in the user's program.
   def cType(typeId: Int): Unit =
-    if typeId == typed.intType then out.append("int64_t")
+    if typeId == typed.intType then emit("int64_t")
     else errors.fail(errors.Pos(0, 1, 1), "internal error: type without a C type")
 
   // Strings
 
   // Every character of text is one byte.
   def cString(text: String): Unit =
-    out.append('"')
+    emit("\"")
     for char <- text do cChar(char)
-    out.append('"')
+    emit("\"")
 
   // Escapes with three octal digits, the most C reads, so a digit after them stays separate.
   // ? is escaped because C11 turns ??/ into a backslash.
   def cChar(char: Char): Unit =
     if char == '"' || char == '\\' || char == '?' || char < ' ' || char > '~' then
-      out.append('\\')
-      out.append(char / 64)
-      out.append(char / 8 % 8)
-      out.append(char % 8)
+      emit("\\")
+      emitInt(char / 64)
+      emitInt(char / 8 % 8)
+      emitInt(char % 8)
     else out.append(char)
+
+  // Output
+
+  def emit(text: String): Unit = out.append(text)
+
+  def emitInt(value: Long): Unit = out.append(value)
 
 // Turns the intermediate representation into C.
 // files holds the path of each source file, indexed by Pos.file, with one character per byte.
