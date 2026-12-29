@@ -1,3 +1,5 @@
+package lexer
+
 import scala.collection.mutable.ArrayBuffer
 
 enum TokenKind:
@@ -12,25 +14,25 @@ enum TokenKind:
 
 case class Token(
   kind: TokenKind,
-  position: Pos,
+  position: errors.Pos,
   text: String,
   newlineBefore: Boolean
 )
 
-def isWhitespace(c: Char): Boolean = c == ' ' || c == '\r' || c == '\t'
-def isLetter(c: Char): Boolean =
+private def isWhitespace(c: Char): Boolean = c == ' ' || c == '\r' || c == '\t'
+private def isLetter(c: Char): Boolean =
   (c >= 'a' && c <= 'z') ||
   (c >= 'A' && c <= 'Z') ||
   c == '_'
-def isDigit(c: Char): Boolean = c >= '0' && c <= '9'
-def startsComment(a: Char, b: Char): Boolean = a == '/' && b == '/'
+private def isDigit(c: Char): Boolean = c >= '0' && c <= '9'
+private def startsComment(a: Char, b: Char): Boolean = a == '/' && b == '/'
 
 // A character outside printable ASCII may be one byte of a longer one, so show its number.
-def unexpected(c: Char): String =
+private def unexpected(c: Char): String =
   if c >= ' ' && c <= '~' then "unexpected character " + c
   else "unexpected byte " + c.toInt
 
-class Lexer(source: String, file: Int):
+private class Lexer(source: String, file: Int):
   var idx = 0
   var line = 1
   var lineStart = 0
@@ -41,7 +43,7 @@ class Lexer(source: String, file: Int):
 
   def current(): Char = source.charAt(idx)
   def peek(): Char = if idx + 1 < sourceLength then source.charAt(idx + 1) else '\u0000'
-  def position(): Pos = Pos(file, line, idx - lineStart + 1)
+  def position(): errors.Pos = errors.Pos(file, line, idx - lineStart + 1)
   def atEnd(): Boolean = idx >= sourceLength
 
   def newline(): Unit =
@@ -56,7 +58,7 @@ class Lexer(source: String, file: Int):
   def skipComment(): Unit =
     while !atEnd() && current() != '\n' do idx += 1
 
-  def addToken(kind: TokenKind, start: Int, pos: Pos): Unit =
+  def addToken(kind: TokenKind, start: Int, pos: errors.Pos): Unit =
     val text = source.substring(start, idx)
     tokens.append(Token(kind, pos, text, newlineSeen))
     newlineSeen = false
@@ -84,7 +86,7 @@ class Lexer(source: String, file: Int):
     idx += 1
     val kind = c match
       case '-' =>
-        if atEnd() || current() != '>' then fail(pos, "expected > after -")
+        if atEnd() || current() != '>' then errors.fail(pos, "expected > after -")
         idx += 1
         TokenKind.Arrow
       case '(' => TokenKind.LeftParen
@@ -95,7 +97,7 @@ class Lexer(source: String, file: Int):
       case ':' => TokenKind.Colon
       case ';' => TokenKind.Semicolon
       case '+' => TokenKind.Plus
-      case _ => fail(pos, unexpected(c))
+      case _ => errors.fail(pos, unexpected(c))
     addToken(kind, start, pos)
 
   def consumeOne(): Unit =

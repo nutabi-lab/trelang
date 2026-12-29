@@ -1,26 +1,28 @@
+package checker
+
 import scala.collection.mutable.{ArrayBuffer, LinkedHashMap}
 
 // params maps each parameter's name to its index in paramTypes.
-case class Signature(
+private case class Signature(
   params: LinkedHashMap[String, Int],
   paramTypes: ArrayBuffer[Int],
   returnType: Int
 )
 
 // What a name refers to.
-enum Binding:
+private enum Binding:
   case Local(index: Int)
   case Function(index: Int)
 
 // Joins strings here only, because tre has no + on str.
-def failName(pos: Pos, message: String, name: String): Nothing =
-  fail(pos, message + ": " + name)
+private def failName(pos: errors.Pos, message: String, name: String): Nothing =
+  errors.fail(pos, message + ": " + name)
 
-def typeId(typeName: TypeName): Int = typeName.name match
-  case "int" => intType
+private def typeId(typeName: tree.TypeName): Int = typeName.name match
+  case "int" => typed.intType
   case _ => failName(typeName.pos, "undefined type", typeName.name)
 
-def parseInt(pos: Pos, text: String): Long =
+private def parseInt(pos: errors.Pos, text: String): Long =
   var value = 0L
   for char <- text do
     val digit = char - '0'
@@ -29,7 +31,7 @@ def parseInt(pos: Pos, text: String): Long =
     value = value * 10 + digit
   value
 
-class Checker(program: Program, file: Int):
+private class Checker(program: tree.Program, file: Int):
   val functionIndexes = LinkedHashMap[String, Int]()
   val signatures = ArrayBuffer[Signature]()
   // The locals of the function being checked.
@@ -37,7 +39,7 @@ class Checker(program: Program, file: Int):
   var localTypes = ArrayBuffer[Int]()
 
   // Functions may be used before they are declared, so all signatures come first.
-  def checkProgram(): TypedProgram =
+  def checkProgram(): typed.TypedProgram =
     collectSignatures()
     checkMain()
     checkFunctions()
@@ -49,12 +51,12 @@ class Checker(program: Program, file: Int):
       declareFunction(function)
       signatures.append(signatureOf(function))
 
-  def declareFunction(function: FunctionDecl): Unit =
+  def declareFunction(function: tree.FunctionDecl): Unit =
     if functionIndexes.contains(function.name) then
       failName(function.pos, "duplicate function", function.name)
     functionIndexes(function.name) = functionIndexes.size
 
-  def signatureOf(function: FunctionDecl): Signature =
+  def signatureOf(function: tree.FunctionDecl): Signature =
     val params = LinkedHashMap[String, Int]()
     val paramTypes = ArrayBuffer[Int]()
     for param <- function.parameters do
@@ -62,7 +64,7 @@ class Checker(program: Program, file: Int):
       paramTypes.append(typeId(param.paramType))
     Signature(params, paramTypes, typeId(function.returnType))
 
-  def declareParameter(params: LinkedHashMap[String, Int], param: Parameter): Unit =
+  def declareParameter(params: LinkedHashMap[String, Int], param: tree.Parameter): Unit =
     if params.contains(param.name) then
       failName(param.pos, "duplicate parameter", param.name)
     params(param.name) = params.size
@@ -70,25 +72,25 @@ class Checker(program: Program, file: Int):
   // main(args: []str) must wait until there are slices.
   def checkMain(): Unit =
     if !functionIndexes.contains("main") then
-      fail(Pos(file, 1, 1), "missing function main")
+      errors.fail(errors.Pos(file, 1, 1), "missing function main")
     val index = functionIndexes("main")
     if !signatures(index).params.isEmpty then
-      fail(program.functions(index).pos, "main cannot have parameters")
+      errors.fail(program.functions(index).pos, "main cannot have parameters")
 
   // Functions
 
-  def checkFunctions(): TypedProgram =
-    val functions = ArrayBuffer[TypedFunction]()
+  def checkFunctions(): typed.TypedProgram =
+    val functions = ArrayBuffer[typed.TypedFunction]()
     for index <- 0 until program.functions.length do functions.append(checkFunction(index))
-    TypedProgram(functions)
+    typed.TypedProgram(functions)
 
-  def checkFunction(index: Int): TypedFunction =
+  def checkFunction(index: Int): typed.TypedFunction =
     val function = program.functions(index)
     val signature = signatures(index)
     enterFunction(signature)
     val body = checkBody(function.body, signature.returnType)
     checkReturns(function)
-    TypedFunction(function.name, signature.paramTypes, signature.returnType, body)
+    typed.TypedFunction(function.name, signature.paramTypes, signature.returnType, body)
 
   // Shares the signature's own collections, so nothing may be added to them.
   def enterFunction(signature: Signature): Unit =
@@ -96,67 +98,67 @@ class Checker(program: Program, file: Int):
     localTypes = signature.paramTypes
 
   // return is the only statement so far, so only an empty body lacks one.
-  def checkReturns(function: FunctionDecl): Unit =
+  def checkReturns(function: tree.FunctionDecl): Unit =
     if function.body.isEmpty then
       failName(function.pos, "missing return statement", function.name)
 
   // Statements
 
-  def checkBody(body: ArrayBuffer[Stmt], returnType: Int): ArrayBuffer[TypedStmt] =
-    val checked = ArrayBuffer[TypedStmt]()
+  def checkBody(body: ArrayBuffer[tree.Stmt], returnType: Int): ArrayBuffer[typed.TypedStmt] =
+    val checked = ArrayBuffer[typed.TypedStmt]()
     for stmt <- body do checked.append(checkStmt(stmt, returnType))
     checked
 
-  def checkStmt(stmt: Stmt, returnType: Int): TypedStmt = stmt.kind match
-    case StmtKind.Return(value) =>
-      TypedStmt(stmt.pos, TypedStmtKind.Return(checkExprOfType(value, returnType)))
+  def checkStmt(stmt: tree.Stmt, returnType: Int): typed.TypedStmt = stmt.kind match
+    case tree.StmtKind.Return(value) =>
+      typed.TypedStmt(stmt.pos, typed.TypedStmtKind.Return(checkExprOfType(value, returnType)))
 
   // Expressions
 
-  def checkExpr(expr: Expr): TypedExpr = expr.kind match
-    case ExprKind.IntLiteral(text) => checkIntLiteral(expr.pos, text)
-    case ExprKind.Name(name) => checkName(expr.pos, name)
-    case ExprKind.Add(left, right) => checkAdd(expr.pos, left, right)
-    case ExprKind.Call(callee, arguments) => checkCall(expr.pos, callee, arguments)
+  def checkExpr(expr: tree.Expr): typed.TypedExpr = expr.kind match
+    case tree.ExprKind.IntLiteral(text) => checkIntLiteral(expr.pos, text)
+    case tree.ExprKind.Name(name) => checkName(expr.pos, name)
+    case tree.ExprKind.Add(left, right) => checkAdd(expr.pos, left, right)
+    case tree.ExprKind.Call(callee, arguments) => checkCall(expr.pos, callee, arguments)
 
   // Cannot fail while int is the only type.
-  def checkExprOfType(expr: Expr, expected: Int): TypedExpr =
+  def checkExprOfType(expr: tree.Expr, expected: Int): typed.TypedExpr =
     val checked = checkExpr(expr)
-    if checked.typeId != expected then fail(expr.pos, "mismatched type")
+    if checked.typeId != expected then errors.fail(expr.pos, "mismatched type")
     checked
 
-  def checkIntLiteral(pos: Pos, text: String): TypedExpr =
-    TypedExpr(pos, intType, TypedExprKind.IntLiteral(parseInt(pos, text)))
+  def checkIntLiteral(pos: errors.Pos, text: String): typed.TypedExpr =
+    typed.TypedExpr(pos, typed.intType, typed.TypedExprKind.IntLiteral(parseInt(pos, text)))
 
-  def checkName(pos: Pos, name: String): TypedExpr = lookup(pos, name) match
-    case Binding.Local(index) => TypedExpr(pos, localTypes(index), TypedExprKind.Local(index))
+  def checkName(pos: errors.Pos, name: String): typed.TypedExpr = lookup(pos, name) match
+    case Binding.Local(index) => typed.TypedExpr(pos, localTypes(index), typed.TypedExprKind.Local(index))
     case Binding.Function(_) => failName(pos, "function is not a value", name)
 
-  def checkAdd(pos: Pos, left: Expr, right: Expr): TypedExpr =
-    val checkedLeft = checkExprOfType(left, intType)
-    val checkedRight = checkExprOfType(right, intType)
-    TypedExpr(pos, intType, TypedExprKind.Add(checkedLeft, checkedRight))
+  def checkAdd(pos: errors.Pos, left: tree.Expr, right: tree.Expr): typed.TypedExpr =
+    val checkedLeft = checkExprOfType(left, typed.intType)
+    val checkedRight = checkExprOfType(right, typed.intType)
+    typed.TypedExpr(pos, typed.intType, typed.TypedExprKind.Add(checkedLeft, checkedRight))
 
-  def checkCall(pos: Pos, callee: Expr, arguments: ArrayBuffer[Expr]): TypedExpr =
+  def checkCall(pos: errors.Pos, callee: tree.Expr, arguments: ArrayBuffer[tree.Expr]): typed.TypedExpr =
     val name = calleeName(callee)
     val index = calleeIndex(callee.pos, name)
     val signature = signatures(index)
     checkArgumentCount(pos, name, arguments, signature)
     val checkedArguments = checkArguments(arguments, signature.paramTypes)
-    TypedExpr(pos, signature.returnType, TypedExprKind.Call(index, checkedArguments))
+    typed.TypedExpr(pos, signature.returnType, typed.TypedExprKind.Call(index, checkedArguments))
 
-  def calleeName(callee: Expr): String = callee.kind match
-    case ExprKind.Name(name) => name
-    case _ => fail(callee.pos, "not a function")
+  def calleeName(callee: tree.Expr): String = callee.kind match
+    case tree.ExprKind.Name(name) => name
+    case _ => errors.fail(callee.pos, "not a function")
 
-  def calleeIndex(pos: Pos, name: String): Int = lookup(pos, name) match
+  def calleeIndex(pos: errors.Pos, name: String): Int = lookup(pos, name) match
     case Binding.Function(index) => index
     case Binding.Local(_) => failName(pos, "parameter cannot be called", name)
 
   def checkArgumentCount(
-    pos: Pos,
+    pos: errors.Pos,
     name: String,
-    arguments: ArrayBuffer[Expr],
+    arguments: ArrayBuffer[tree.Expr],
     signature: Signature
   ): Unit =
     if arguments.length != signature.paramTypes.length then
@@ -164,10 +166,10 @@ class Checker(program: Program, file: Int):
 
   // Expects as many arguments as paramTypes.
   def checkArguments(
-    arguments: ArrayBuffer[Expr],
+    arguments: ArrayBuffer[tree.Expr],
     paramTypes: ArrayBuffer[Int]
-  ): ArrayBuffer[TypedExpr] =
-    val checked = ArrayBuffer[TypedExpr]()
+  ): ArrayBuffer[typed.TypedExpr] =
+    val checked = ArrayBuffer[typed.TypedExpr]()
     for i <- 0 until arguments.length do
       checked.append(checkExprOfType(arguments(i), paramTypes(i)))
     checked
@@ -175,12 +177,12 @@ class Checker(program: Program, file: Int):
   // Names
 
   // A local hides a function with the same name.
-  def lookup(pos: Pos, name: String): Binding =
+  def lookup(pos: errors.Pos, name: String): Binding =
     if locals.contains(name) then Binding.Local(locals(name))
     else if functionIndexes.contains(name) then Binding.Function(functionIndexes(name))
     else failName(pos, "undefined name", name)
 
 // Checks names, types and argument counts, and builds the typed tree.
 // file is only for the error about a missing main, which has no better position.
-def check(program: Program, file: Int): TypedProgram =
+def check(program: tree.Program, file: Int): typed.TypedProgram =
   Checker(program, file).checkProgram()

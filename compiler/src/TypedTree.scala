@@ -1,3 +1,5 @@
+package typed
+
 import scala.collection.mutable.ArrayBuffer
 
 // The typed tree: what the checker builds and the next stage reads.
@@ -6,7 +8,7 @@ import scala.collection.mutable.ArrayBuffer
 // Types are ids. int is the only one so far.
 val intType = 0
 
-case class TypedExpr(pos: Pos, typeId: Int, kind: TypedExprKind)
+case class TypedExpr(pos: errors.Pos, typeId: Int, kind: TypedExprKind)
 
 enum TypedExprKind:
   case IntLiteral(value: Long)
@@ -16,7 +18,7 @@ enum TypedExprKind:
   // function is an index into TypedProgram.functions.
   case Call(function: Int, arguments: ArrayBuffer[TypedExpr])
 
-case class TypedStmt(pos: Pos, kind: TypedStmtKind)
+case class TypedStmt(pos: errors.Pos, kind: TypedStmtKind)
 
 enum TypedStmtKind:
   case Return(value: TypedExpr)

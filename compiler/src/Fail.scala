@@ -1,3 +1,5 @@
+package errors
+
 // A place in the source. Lines and columns start at 1; a column counts bytes.
 case class Pos(file: Int, line: Int, column: Int)
 
