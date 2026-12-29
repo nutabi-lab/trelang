@@ -5,14 +5,16 @@ import scala.collection.mutable.ArrayBuffer
 // The syntax tree: what the parser builds and the checker reads.
 // Each pos is where the checker reports an error about that node.
 
-// pos is the + of an Add, the callee's pos for a Call, and otherwise the first character.
+// pos is the operator of a Binary, the callee's pos for a Call, and otherwise the first character.
 case class Expr(pos: errors.Pos, kind: ExprKind)
 
 enum ExprKind:
   // Kept as text, so the checker can reject a literal that is too large.
+  // Includes a - directly before the number.
   case IntLiteral(text: String)
   case Name(name: String)
-  case Add(left: Expr, right: Expr)
+  case Negate(operand: Expr)
+  case Binary(op: ops.BinaryOp, left: Expr, right: Expr)
   case Call(callee: Expr, arguments: ArrayBuffer[Expr])
 
 // pos is the keyword.

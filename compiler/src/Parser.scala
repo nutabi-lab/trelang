@@ -112,7 +112,7 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
     while power(current().kind) > minPower && !newlineStops() do
       val op = advance()
       val right = parseExpr(power(op.kind))
-      left = tree.Expr(op.position, tree.ExprKind.Add(left, right))
+      left = tree.Expr(op.position, tree.ExprKind.Binary(ops.BinaryOp.Add, left, right))
     left
 
   def parsePostfix(): tree.Expr =
