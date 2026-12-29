@@ -15,12 +15,22 @@ class ParserTest extends munit.FunSuite:
   def inFunction(body: String): String = "fn f() -> int {\n" + body + "\n}"
 
   def statements(body: String): List[String] =
-    parseSource(inFunction(body)).functions(0).body.map(printedStmt).toList
+    parseSource(inFunction(body)).functions(0).body.statements.map(printedStmt).toList
+
+  // The first statement, which starts at line 2, column 1.
+  def firstStmt(body: String): tree.Stmt =
+    parseSource(inFunction(body)).functions(0).body.statements(0)
+
+  def firstExpr(body: String): tree.Expr =
+    firstStmt(body).kind match
+      case tree.StmtKind.Expression(value) => value
+      case _ => fail("not an expression: " + body)
 
   // The value of `return`, which starts at line 2, column 8.
   def returned(expr: String): tree.Expr =
-    parseSource(inFunction("return " + expr)).functions(0).body(0).kind match
-      case tree.StmtKind.Return(value) => value
+    firstExpr("return " + expr).kind match
+      case tree.ExprKind.Return(Some(value)) => value
+      case _ => fail("not a return with a value: " + expr)
 
   def grouped(expr: String): String =
     val out = StringBuilder()
@@ -213,8 +223,9 @@ class ParserTest extends munit.FunSuite:
     assertEquals(place(function.parameters(0).paramType.pos), (1, 11))
     assertEquals(place(function.parameters(1).pos), (1, 16))
     assertEquals(place(function.parameters(1).paramType.pos), (1, 19))
-    assertEquals(place(function.returnType.pos), (1, 27))
-    assertEquals(place(function.body(0).pos), (2, 3))
+    assertEquals(function.returnType.map(t => place(t.pos)), Some((1, 27)))
+    assertEquals(place(function.body.pos), (1, 32))
+    assertEquals(place(function.body.statements(0).pos), (2, 3))
 
   test("names and literals are at their first character"):
     assertEquals(place(returned("abc").pos), (2, 8))

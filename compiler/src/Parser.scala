@@ -69,7 +69,7 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
     val returnType = parseTypeName()
     if at(lexer.TokenKind.LeftBrace) then expectSameLine("{ must be on the same line as function declaration")
     val body = parseBody()
-    tree.FunctionDecl(name.position, name.text, parameters, returnType, body)
+    tree.FunctionDecl(name.position, name.text, parameters, Some(returnType), body)
 
   def parseParameters(): ArrayBuffer[tree.Parameter] =
     val parameters = ArrayBuffer[tree.Parameter]()
@@ -93,21 +93,22 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
 
   // Statements
 
-  def parseBody(): ArrayBuffer[tree.Stmt] =
-    val body = ArrayBuffer[tree.Stmt]()
-    expect(lexer.TokenKind.LeftBrace, "expected {")
+  def parseBody(): tree.Block =
+    val statements = ArrayBuffer[tree.Stmt]()
+    val brace = expect(lexer.TokenKind.LeftBrace, "expected {")
     skipSemicolons()
     while !at(lexer.TokenKind.RightBrace) do
-      body.append(parseStmt())
+      statements.append(parseStmt())
       expectStatementEnd()
       skipSemicolons()
     expect(lexer.TokenKind.RightBrace, "expected }")
-    body
+    tree.Block(brace.position, statements)
 
   def parseStmt(): tree.Stmt =
     val keyword = expect(lexer.TokenKind.Return, "expected return or }")
     expectSameLine("return value must be on the same line as return")
-    tree.Stmt(keyword.position, tree.StmtKind.Return(parseExpr(0)))
+    val value = tree.Expr(keyword.position, tree.ExprKind.Return(Some(parseExpr(0))))
+    tree.Stmt(value.pos, tree.StmtKind.Expression(value))
 
   // Expressions
 

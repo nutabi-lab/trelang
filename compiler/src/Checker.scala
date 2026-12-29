@@ -66,7 +66,11 @@ private class Checker(program: tree.Program, file: Int):
     for param <- function.parameters do
       declareParameter(params, param)
       paramTypes.append(typeId(param.paramType))
-    Signature(params, paramTypes, typeId(function.returnType))
+    Signature(params, paramTypes, returnTypeOf(function))
+
+  def returnTypeOf(function: tree.FunctionDecl): Int = function.returnType match
+    case Some(typeName) => typeId(typeName)
+    case None => errors.fail(function.pos, "functions without -> are not supported yet")
 
   def declareParameter(params: LinkedHashMap[String, Int], param: tree.Parameter): Unit =
     if params.contains(param.name) then
@@ -103,19 +107,25 @@ private class Checker(program: tree.Program, file: Int):
 
   // return is the only statement so far, so only an empty body lacks one.
   def checkReturns(function: tree.FunctionDecl): Unit =
-    if function.body.isEmpty then
+    if function.body.statements.isEmpty then
       failName(function.pos, "missing return statement", function.name)
 
   // Statements
 
-  def checkBody(body: ArrayBuffer[tree.Stmt], returnType: Int): ArrayBuffer[typed.TypedStmt] =
+  def checkBody(body: tree.Block, returnType: Int): ArrayBuffer[typed.TypedStmt] =
     val checked = ArrayBuffer[typed.TypedStmt]()
-    for stmt <- body do checked.append(checkStmt(stmt, returnType))
+    for stmt <- body.statements do checked.append(checkStmt(stmt, returnType))
     checked
 
   def checkStmt(stmt: tree.Stmt, returnType: Int): typed.TypedStmt = stmt.kind match
-    case tree.StmtKind.Return(value) =>
-      typed.TypedStmt(stmt.pos, typed.TypedStmtKind.Return(checkExprOfType(value, returnType)))
+    case tree.StmtKind.Expression(value) => checkReturn(value, returnType)
+    case _ => errors.fail(stmt.pos, "statement not supported yet")
+
+  def checkReturn(expr: tree.Expr, returnType: Int): typed.TypedStmt = expr.kind match
+    case tree.ExprKind.Return(value) =>
+      if value.isEmpty then errors.fail(expr.pos, "return without a value not supported yet")
+      typed.TypedStmt(expr.pos, typed.TypedStmtKind.Return(checkExprOfType(value.get, returnType)))
+    case _ => errors.fail(expr.pos, "statement not supported yet")
 
   // Expressions
 
@@ -127,6 +137,7 @@ private class Checker(program: tree.Program, file: Int):
     case tree.ExprKind.Binary(op, left, right) =>
       checkBinary(expr.pos, op, left, right)
     case tree.ExprKind.Call(callee, arguments) => checkCall(expr.pos, callee, arguments)
+    case _ => errors.fail(expr.pos, "expression not supported yet")
 
   // Cannot fail while int is the only type.
   def checkExprOfType(expr: tree.Expr, expected: Int): typed.TypedExpr =
