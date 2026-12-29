@@ -28,10 +28,16 @@ enum TypedExprKind:
   // function is an index into TypedProgram.functions.
   case Call(function: Int, arguments: ArrayBuffer[TypedExpr])
   case PrintInt(value: TypedExpr)
+  case Panic(message: String)
+  case Exit(code: TypedExpr)
   case Block(statements: ArrayBuffer[TypedStmt], value: TypedExpr)
   // Without an else, otherwise is a Unit.
   case If(condition: TypedExpr, body: TypedExpr, otherwise: TypedExpr)
+  // A never if the condition is the literal true and no break leaves the loop, otherwise a unit.
+  case While(condition: TypedExpr, body: TypedExpr)
   case Return(value: TypedExpr)
+  case Break
+  case Continue
 
 case class TypedStmt(pos: errors.Pos, kind: TypedStmtKind)
 

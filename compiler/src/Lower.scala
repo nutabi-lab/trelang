@@ -71,6 +71,7 @@ private class Lowerer(function: typed.TypedFunction):
       terminate(ir.Terminator.Return(returned))
       // Nothing live reads it.
       returned
+    case _ => errors.fail(expr.pos, "not supported yet")
 
   def lowerNot(pos: errors.Pos, typeId: Int, operand: typed.TypedExpr): Int =
     val source = lowerExpr(operand)
