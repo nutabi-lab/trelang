@@ -68,10 +68,11 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
 
   def statement(instruction: ir.Instruction): Unit = instruction.kind match
     case ir.InstructionKind.IntConst(target, value) => intConst(target, value)
+    case ir.InstructionKind.Copy(target, source) => copy(target, source)
     case ir.InstructionKind.Binary(target, op, left, right) =>
       binary(instruction.pos, target, op, left, right)
     case ir.InstructionKind.Call(target, callee, arguments) => call(target, callee, arguments)
-    case _ => errors.fail(instruction.pos, "not supported yet")
+    case ir.InstructionKind.PrintInt(value) => printInt(value)
 
   // C has no literal for the smallest int.
   def intConst(target: Int, value: Long): Unit =
@@ -80,11 +81,21 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
     else emitInt(value)
     emit(";")
 
+  def copy(target: Int, source: Int): Unit =
+    assign(target)
+    temp(source)
+    emit(";")
+
   def call(target: Int, callee: Int, arguments: ArrayBuffer[Int]): Unit =
     assign(target)
     functionName(program.functions(callee))
     emit("(")
     temps(arguments)
+    emit(");")
+
+  def printInt(value: Int): Unit =
+    emit("rt_print_int(")
+    temp(value)
     emit(");")
 
   def terminator(terminator: ir.Terminator): Unit = terminator match
@@ -220,9 +231,11 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
     emit(function.name)
 
   // An unknown type is a mistake in the compiler, not in the user's program.
-  def cType(typeId: Int): Unit =
-    if typeId == typed.intType then emit("int64_t")
-    else errors.fail(errors.Pos(0, 1, 1), "internal error: type without a C type")
+  // unit and never have no value to speak of, so one byte holds them.
+  def cType(typeId: Int): Unit = typeId match
+    case typed.intType => emit("int64_t")
+    case typed.unitType | typed.neverType => emit("uint8_t")
+    case _ => errors.fail(errors.Pos(0, 1, 1), "internal error: type without a C type")
 
   // Strings
 

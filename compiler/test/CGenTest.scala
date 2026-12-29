@@ -133,6 +133,49 @@ class CGenTest extends munit.FunSuite:
     assertOperator("^", "t2 = t0 ^ t1;")
     assertOperator("|", "t2 = t0 | t1;")
 
+  test("variables are copied"):
+    assertGenerates("fn main() -> int { var x = 1; x = 2; x }", """
+      #include "tre_runtime.h"
+      int64_t tre_main(void);
+      int64_t tre_main(void) {
+          int64_t t0;
+          int64_t t1;
+          int64_t t2;
+          int64_t t3;
+          t1 = 1;
+          t0 = t1;
+          t2 = 2;
+          t0 = t2;
+          t3 = t0;
+          return t3;
+      }
+    """)
+
+  test("a unit is one byte"):
+    assertGenerates("fn f(a: unit) { }\nfn main() -> int { f(()); 0 }", """
+      #include "tre_runtime.h"
+      uint8_t tre_f(uint8_t t0);
+      int64_t tre_main(void);
+      uint8_t tre_f(uint8_t t0) {
+          uint8_t t1;
+          t1 = 0;
+          return t1;
+      }
+      int64_t tre_main(void) {
+          uint8_t t0;
+          uint8_t t1;
+          int64_t t2;
+          t0 = 0;
+          t1 = tre_f(t0);
+          t2 = 0;
+          return t2;
+      }
+    """)
+
+  test("print_int calls the runtime"):
+    val c = generated("fn main() -> int { print_int(7); 0 }")
+    assert(linesOf(c).containsSlice(List("t0 = 7;", "rt_print_int(t0);", "t1 = 0;")), c)
+
   test("a panic names the file its position belongs to"):
     val source = "fn main() -> int { return 1 + 2 }"
     val program = lower.lower(checker.check(parser.parse(lexer.lex(source, 1)), 1))
