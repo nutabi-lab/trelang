@@ -1,0 +1,8 @@
+// expect-error: 2:10 number
+fn id(a: number) -> int {
+    return a
+}
+
+fn main() -> int {
+    return id(1)
+}

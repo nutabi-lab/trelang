@@ -1,0 +1,13 @@
+// These names are keywords or library functions in C.
+// expect-exit: 6
+fn double(register: int) -> int {
+    return register + register
+}
+
+fn printf(int64_t: int) -> int {
+    return double(int64_t)
+}
+
+fn main() -> int {
+    return printf(3)
+}

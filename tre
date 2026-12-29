@@ -1,0 +1,38 @@
+#!/bin/sh
+# Builds or runs a tre program. The compiler prints C; clang does the rest.
+set -eu
+
+usage() {
+    echo "usage: ./tre build FILE.tre [OUTPUT]" >&2
+    echo "       ./tre run FILE.tre" >&2
+    exit 2
+}
+
+[ $# -ge 2 ] || usage
+command=$1
+file=$2
+root=$(cd "$(dirname "$0")" && pwd)
+
+make -s -C "$root" build/trec >&2
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+compile() {
+    "$root/build/trec" "$file" > "$work/program.c"
+    clang "@$root/runtime/cflags" -I "$root/runtime" \
+        "$work/program.c" "$root/runtime/tre_runtime.c" -o "$1"
+}
+
+case $command in
+    build)
+        [ $# -le 3 ] || usage
+        compile "${3:-$(basename "$file" .tre)}"
+        ;;
+    run)
+        [ $# -eq 2 ] || usage
+        compile "$work/program"
+        "$work/program"
+        ;;
+    *) usage ;;
+esac

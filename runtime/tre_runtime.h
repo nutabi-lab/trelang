@@ -1,0 +1,15 @@
+// Included by every generated C file. Must not include a system header that
+// declares functions: those could clash with a program's own names.
+#ifndef TRE_RUNTIME_H
+#define TRE_RUNTIME_H
+
+#include <stdint.h>
+
+// Prints "file:line:column: panic: message" to stderr and exits with 101.
+_Noreturn void rt_panic(const char *file, int64_t line, int64_t column,
+                        const char *message);
+
+// The program's `fn main() -> int`, defined by the generated code.
+int64_t tre_main(void);
+
+#endif

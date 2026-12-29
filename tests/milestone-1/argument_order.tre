@@ -1,0 +1,9 @@
+// Swapping or repeating arguments gives a different answer.
+// expect-exit: 9
+fn double_first(a: int, b: int) -> int {
+    return a + a + b
+}
+
+fn main() -> int {
+    return double_first(4, 1)
+}

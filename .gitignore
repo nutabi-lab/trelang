@@ -1,0 +1,14 @@
+# Build output
+build/
+__pycache__/
+
+# Scala tooling
+.scala-build/
+.bsp/
+.metals/
+.bloop/
+
+# Editors and macOS
+.idea/
+.vscode/
+.DS_Store

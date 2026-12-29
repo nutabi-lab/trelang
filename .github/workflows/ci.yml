@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  # Folders of finished milestones, e.g. "tests/milestone-1 tests/milestone-2a".
+  # Add a folder in the change that finishes it.
+  FINISHED: ""
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: VirtusLab/scala-cli-setup@v1.20
+      - name: Unit tests
+        run: make unit
+      - name: Build the compiler
+        run: make
+      - name: Language tests
+        if: env.FINISHED != ''
+        run: make lang T="$FINISHED"

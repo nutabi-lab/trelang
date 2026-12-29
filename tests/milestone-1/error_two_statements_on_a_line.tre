@@ -1,0 +1,4 @@
+// expect-error: 3:14
+fn main() -> int {
+    return 1 return 2
+}

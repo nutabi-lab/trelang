@@ -1,0 +1,8 @@
+// expect-error: 7 one
+fn one() -> int {
+    return 1
+}
+
+fn main() -> int {
+    return one(1)
+}

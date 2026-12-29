@@ -1,0 +1,8 @@
+// expect-error: 2:16 a
+fn add(a: int, a: int) -> int {
+    return a + a
+}
+
+fn main() -> int {
+    return add(1, 2)
+}
