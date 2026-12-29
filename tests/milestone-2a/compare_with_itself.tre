@@ -1,0 +1,7 @@
+// expect-exit: 1
+// clang warns about this unless told not to.
+fn same(a: int) -> bool { a == a }
+
+fn main() -> int {
+    if same(5) { 1 } else { 0 }
+}
