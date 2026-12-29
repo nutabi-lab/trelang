@@ -123,8 +123,7 @@ private class Checker(program: tree.Program, file: Int):
     case tree.ExprKind.Name(name) => checkName(expr.pos, name)
     case tree.ExprKind.Negate(_) => notYet(expr.pos)
     case tree.ExprKind.Binary(op, left, right) =>
-      if op != ops.BinaryOp.Add then notYet(expr.pos)
-      checkAdd(expr.pos, left, right)
+      checkBinary(expr.pos, op, left, right)
     case tree.ExprKind.Call(callee, arguments) => checkCall(expr.pos, callee, arguments)
 
   // Cannot fail while int is the only type.
@@ -141,10 +140,10 @@ private class Checker(program: tree.Program, file: Int):
     case Binding.Local(index) => typed.TypedExpr(pos, localTypes(index), typed.TypedExprKind.Local(index))
     case Binding.Function(_) => failName(pos, "function is not a value", name)
 
-  def checkAdd(pos: errors.Pos, left: tree.Expr, right: tree.Expr): typed.TypedExpr =
+  def checkBinary(pos: errors.Pos, op: ops.BinaryOp, left: tree.Expr, right: tree.Expr): typed.TypedExpr =
     val checkedLeft = checkExprOfType(left, typed.intType)
     val checkedRight = checkExprOfType(right, typed.intType)
-    typed.TypedExpr(pos, typed.intType, typed.TypedExprKind.Binary(ops.BinaryOp.Add, checkedLeft, checkedRight))
+    typed.TypedExpr(pos, typed.intType, typed.TypedExprKind.Binary(op, checkedLeft, checkedRight))
 
   def checkCall(pos: errors.Pos, callee: tree.Expr, arguments: ArrayBuffer[tree.Expr]): typed.TypedExpr =
     val name = calleeName(callee)

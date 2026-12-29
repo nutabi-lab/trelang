@@ -87,6 +87,20 @@ class CheckerTest extends munit.FunSuite:
     val local = checkSource(beforeMain("fn f(a: int) -> int { return a }")).functions(0).body(0)
     assertEquals(place(returned(local).pos), (1, 30))
 
+  // Operators
+
+  test("every binary operator"):
+    for op <- List("+", "-", "*", "/", "%", "<<", ">>", "&", "^", "|") do
+      val value = mainValue("1 " + op + " 2")
+      assertEquals(shown(value), "(1 " + op + " 2)")
+      assertEquals(value.typeId, typed.intType)
+      assertEquals(place(value.pos), (2, 10))
+
+  test("the operands of every operator are checked"):
+    for op <- List("+", "-", "*", "/", "%", "<<", ">>", "&", "^", "|") do
+      assertError(withMain("missing " + op + " 1", ""), 2, 8, "missing")
+      assertError(withMain("1 " + op + " missing", ""), 2, 11 + op.length, "missing")
+
   // Literals
 
   test("literals up to the largest int"):
