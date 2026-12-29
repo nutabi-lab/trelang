@@ -1,14 +1,14 @@
 class ParserTest extends munit.FunSuite:
-  def parseSource(source: String): Program = parse(lex(source, 0))
+  def parseSource(source: String): tree.Program = parser.parse(lexer.lex(source, 0))
 
   def printed(source: String): String =
     val out = StringBuilder()
-    printProgram(out, parseSource(source))
+    treeprinter.printProgram(out, parseSource(source))
     out.toString
 
-  def printedStmt(stmt: Stmt): String =
+  def printedStmt(stmt: tree.Stmt): String =
     val out = StringBuilder()
-    printStmt(out, stmt)
+    treeprinter.printStmt(out, stmt)
     out.toString
 
   // The statements of a function, which start on line 2.
@@ -18,22 +18,22 @@ class ParserTest extends munit.FunSuite:
     parseSource(inFunction(body)).functions(0).body.map(printedStmt).toList
 
   // The value of `return`, which starts at line 2, column 8.
-  def returned(expr: String): Expr =
+  def returned(expr: String): tree.Expr =
     parseSource(inFunction("return " + expr)).functions(0).body(0).kind match
-      case StmtKind.Return(value) => value
+      case tree.StmtKind.Return(value) => value
 
   def grouped(expr: String): String =
     val out = StringBuilder()
-    printExpr(out, returned(expr))
+    treeprinter.printExpr(out, returned(expr))
     out.toString
 
-  def place(pos: Pos): (Int, Int) = (pos.line, pos.column)
+  def place(pos: errors.Pos): (Int, Int) = (pos.line, pos.column)
 
   def errorAt(source: String): (Int, Int) =
-    place(intercept[CompileError](parseSource(source)).pos)
+    place(intercept[errors.CompileError](parseSource(source)).pos)
 
   def errorMessage(source: String): String =
-    intercept[CompileError](parseSource(source)).getMessage
+    intercept[errors.CompileError](parseSource(source)).getMessage
 
   def errorInFunction(body: String): (Int, Int) = errorAt(inFunction(body))
 

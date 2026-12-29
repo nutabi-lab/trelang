@@ -1,5 +1,5 @@
 class CheckerTest extends munit.FunSuite:
-  def checkSource(source: String): TypedProgram = check(parse(lex(source, 0)), 0)
+  def checkSource(source: String): typed.TypedProgram = checker.check(parser.parse(lexer.lex(source, 0)), 0)
 
   // main is function 0 and its value starts at line 2, column 8.
   // The other functions start on line 4.
@@ -10,28 +10,28 @@ class CheckerTest extends munit.FunSuite:
   def beforeMain(function: String): String =
     function + "\nfn main() -> int { return 0 }"
 
-  def returned(stmt: TypedStmt): TypedExpr = stmt.kind match
-    case TypedStmtKind.Return(value) => value
+  def returned(stmt: typed.TypedStmt): typed.TypedExpr = stmt.kind match
+    case typed.TypedStmtKind.Return(value) => value
 
-  def mainValue(expr: String, others: String = ""): TypedExpr =
+  def mainValue(expr: String, others: String = ""): typed.TypedExpr =
     returned(checkSource(withMain(expr, others)).functions(0).body(0))
 
   // Locals print as $index and functions as #index.
-  def shown(expr: TypedExpr): String = expr.kind match
-    case TypedExprKind.IntLiteral(value) => value.toString
-    case TypedExprKind.Local(index) => "$" + index
-    case TypedExprKind.Add(left, right) => "(" + shown(left) + " + " + shown(right) + ")"
-    case TypedExprKind.Call(function, arguments) =>
+  def shown(expr: typed.TypedExpr): String = expr.kind match
+    case typed.TypedExprKind.IntLiteral(value) => value.toString
+    case typed.TypedExprKind.Local(index) => "$" + index
+    case typed.TypedExprKind.Add(left, right) => "(" + shown(left) + " + " + shown(right) + ")"
+    case typed.TypedExprKind.Call(function, arguments) =>
       "#" + function + arguments.map(shown).mkString("(", ", ", ")")
 
-  def shownBody(function: TypedFunction): List[String] =
+  def shownBody(function: typed.TypedFunction): List[String] =
     function.body.map(stmt => shown(returned(stmt))).toList
 
-  def place(pos: Pos): (Int, Int) = (pos.line, pos.column)
+  def place(pos: errors.Pos): (Int, Int) = (pos.line, pos.column)
 
   // Checks where the error is and that its message contains the text.
   def assertError(source: String, line: Int, column: Int, text: String = "")(using munit.Location): Unit =
-    val e = intercept[CompileError](checkSource(source))
+    val e = intercept[errors.CompileError](checkSource(source))
     assertEquals(place(e.pos), (line, column), e.getMessage)
     assert(e.getMessage.contains(text), "\"" + e.getMessage + "\" does not contain " + text)
 
@@ -43,8 +43,9 @@ class CheckerTest extends munit.FunSuite:
   test("functions keep their order, names and types"):
     val functions = checkSource(add + "\n" + one + "\nfn main() -> int { return 0 }").functions
     assertEquals(functions.map(_.name).toList, List("add", "one", "main"))
-    assertEquals(functions.map(_.paramTypes.toList).toList, List(List(intType, intType), Nil, Nil))
-    assertEquals(functions.map(_.returnType).toList, List(intType, intType, intType))
+    assertEquals(functions.map(_.paramTypes.toList).toList,
+      List(List(typed.intType, typed.intType), Nil, Nil))
+    assertEquals(functions.map(_.returnType).toList, List(typed.intType, typed.intType, typed.intType))
 
   test("parameters become locals, numbered from 0"):
     val source = beforeMain("fn f(a: int, b: int, c: int) -> int { return c + a + b }")
@@ -65,11 +66,11 @@ class CheckerTest extends munit.FunSuite:
 
   test("every expression has a type"):
     val sum = mainValue("one() + 2", one)
-    assertEquals(sum.typeId, intType)
+    assertEquals(sum.typeId, typed.intType)
     sum.kind match
-      case TypedExprKind.Add(left, right) =>
-        assertEquals(left.typeId, intType)
-        assertEquals(right.typeId, intType)
+      case typed.TypedExprKind.Add(left, right) =>
+        assertEquals(left.typeId, typed.intType)
+        assertEquals(right.typeId, typed.intType)
       case _ => fail("expected an Add")
 
   test("positions are the syntax tree's"):
@@ -78,7 +79,7 @@ class CheckerTest extends munit.FunSuite:
     val sum = returned(stmt)
     assertEquals(place(sum.pos), (2, 14))
     sum.kind match
-      case TypedExprKind.Add(left, right) =>
+      case typed.TypedExprKind.Add(left, right) =>
         assertEquals(place(left.pos), (2, 8))
         assertEquals(place(right.pos), (2, 16))
       case _ => fail("expected an Add")
@@ -117,8 +118,8 @@ class CheckerTest extends munit.FunSuite:
     assertError(beforeMain("fn f() -> number { return 1 }"), 1, 11, "number")
 
   test("a program needs a main"):
-    val e = intercept[CompileError](check(parse(lex("\n" + one, 3)), 3))
-    assertEquals(e.pos, Pos(3, 1, 1))
+    val e = intercept[errors.CompileError](checker.check(parser.parse(lexer.lex("\n" + one, 3)), 3))
+    assertEquals(e.pos, errors.Pos(3, 1, 1))
     assert(e.getMessage.contains("main"))
     assertError("", 1, 1, "main")
 

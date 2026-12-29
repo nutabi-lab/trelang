@@ -4,6 +4,8 @@ The Scala compiler will be translated to `tre` by hand. Code that uses only what
 
 ## Style
 
+- Give each file in `compiler/src` its own package, as each `tre` file is a module. Mark everything `private` that no other file needs.
+- Qualify names from other packages: `tree.Expr`, `errors.fail(...)`. Do not import them.
 - Use loops, not lambdas (`map`, `filter`, `fold`).
 - Use `enum` and one-level `match`. No nested patterns and no other inheritance.
 - Use mutable buffers and maps (`ArrayBuffer`, `LinkedHashMap`), not immutable collections.

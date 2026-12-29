@@ -1,28 +1,30 @@
+package parser
+
 import scala.collection.mutable.ArrayBuffer
 
 // How tightly an infix operator binds; 0 means the token is not one.
-def power(kind: TokenKind): Int = kind match
-  case TokenKind.Plus => 1
+private def power(kind: lexer.TokenKind): Int = kind match
+  case lexer.TokenKind.Plus => 1
   case _ => 0
 
-class Parser(tokens: ArrayBuffer[Token]):
+private class Parser(tokens: ArrayBuffer[lexer.Token]):
   var idx = 0
   // Whether a newline ends an expression. Off directly inside parentheses.
   var newlineEnds = true
 
   // Reading tokens
 
-  def current(): Token = tokens(idx)
-  def at(kind: TokenKind): Boolean = current().kind == kind
+  def current(): lexer.Token = tokens(idx)
+  def at(kind: lexer.TokenKind): Boolean = current().kind == kind
   def newlineStops(): Boolean = newlineEnds && current().newlineBefore
-  def failHere(message: String): Nothing = fail(current().position, message)
+  def failHere(message: String): Nothing = errors.fail(current().position, message)
 
-  def advance(): Token =
+  def advance(): lexer.Token =
     val token = current()
     idx += 1
     token
 
-  def expect(kind: TokenKind, message: String): Token =
+  def expect(kind: lexer.TokenKind, message: String): lexer.Token =
     if !at(kind) then failHere(message)
     advance()
 
@@ -30,127 +32,127 @@ class Parser(tokens: ArrayBuffer[Token]):
     if current().newlineBefore then failHere(message)
 
   def expectStatementEnd(): Unit =
-    if !at(TokenKind.Semicolon) && !at(TokenKind.RightBrace) && !current().newlineBefore then
+    if !at(lexer.TokenKind.Semicolon) && !at(lexer.TokenKind.RightBrace) && !current().newlineBefore then
       failHere("expected ;, }, or newline")
 
   def skipSemicolons(): Unit =
-    while at(TokenKind.Semicolon) do advance()
+    while at(lexer.TokenKind.Semicolon) do advance()
 
   // Returns the old newlineEnds, for closeParen to restore.
   def openParen(): Boolean =
-    expect(TokenKind.LeftParen, "expected (")
+    expect(lexer.TokenKind.LeftParen, "expected (")
     val saved = newlineEnds
     newlineEnds = false
     saved
 
   def closeParen(saved: Boolean, message: String): Unit =
-    expect(TokenKind.RightParen, message)
+    expect(lexer.TokenKind.RightParen, message)
     newlineEnds = saved
 
   // Functions
 
-  def parseProgram(): Program =
-    val functions = ArrayBuffer[FunctionDecl]()
-    while !at(TokenKind.Eof) do functions.append(parseFunction())
-    Program(functions)
+  def parseProgram(): tree.Program =
+    val functions = ArrayBuffer[tree.FunctionDecl]()
+    while !at(lexer.TokenKind.Eof) do functions.append(parseFunction())
+    tree.Program(functions)
 
-  def parseFunction(): FunctionDecl =
-    expect(TokenKind.Fn, "expected fn")
-    val name = expect(TokenKind.Name, "expected function name")
+  def parseFunction(): tree.FunctionDecl =
+    expect(lexer.TokenKind.Fn, "expected fn")
+    val name = expect(lexer.TokenKind.Name, "expected function name")
     val parameters = parseParameters()
-    expect(TokenKind.Arrow, "expected ->")
+    expect(lexer.TokenKind.Arrow, "expected ->")
     val returnType = parseTypeName()
-    if at(TokenKind.LeftBrace) then expectSameLine("{ must be on the same line as function declaration")
+    if at(lexer.TokenKind.LeftBrace) then expectSameLine("{ must be on the same line as function declaration")
     val body = parseBody()
-    FunctionDecl(name.position, name.text, parameters, returnType, body)
+    tree.FunctionDecl(name.position, name.text, parameters, returnType, body)
 
-  def parseParameters(): ArrayBuffer[Parameter] =
-    val parameters = ArrayBuffer[Parameter]()
-    expect(TokenKind.LeftParen, "expected (")
-    if !at(TokenKind.RightParen) then
+  def parseParameters(): ArrayBuffer[tree.Parameter] =
+    val parameters = ArrayBuffer[tree.Parameter]()
+    expect(lexer.TokenKind.LeftParen, "expected (")
+    if !at(lexer.TokenKind.RightParen) then
       parameters.append(parseParameter())
-      while at(TokenKind.Comma) do
+      while at(lexer.TokenKind.Comma) do
         advance()
         parameters.append(parseParameter())
-    expect(TokenKind.RightParen, "expected , or )")
+    expect(lexer.TokenKind.RightParen, "expected , or )")
     parameters
 
-  def parseParameter(): Parameter =
-    val name = expect(TokenKind.Name, "expected parameter name")
-    expect(TokenKind.Colon, "expected :")
-    Parameter(name.position, name.text, parseTypeName())
+  def parseParameter(): tree.Parameter =
+    val name = expect(lexer.TokenKind.Name, "expected parameter name")
+    expect(lexer.TokenKind.Colon, "expected :")
+    tree.Parameter(name.position, name.text, parseTypeName())
 
-  def parseTypeName(): TypeName =
-    val name = expect(TokenKind.Name, "expected type name")
-    TypeName(name.position, name.text)
+  def parseTypeName(): tree.TypeName =
+    val name = expect(lexer.TokenKind.Name, "expected type name")
+    tree.TypeName(name.position, name.text)
 
   // Statements
 
-  def parseBody(): ArrayBuffer[Stmt] =
-    val body = ArrayBuffer[Stmt]()
-    expect(TokenKind.LeftBrace, "expected {")
+  def parseBody(): ArrayBuffer[tree.Stmt] =
+    val body = ArrayBuffer[tree.Stmt]()
+    expect(lexer.TokenKind.LeftBrace, "expected {")
     skipSemicolons()
-    while !at(TokenKind.RightBrace) do
+    while !at(lexer.TokenKind.RightBrace) do
       body.append(parseStmt())
       expectStatementEnd()
       skipSemicolons()
-    expect(TokenKind.RightBrace, "expected }")
+    expect(lexer.TokenKind.RightBrace, "expected }")
     body
 
-  def parseStmt(): Stmt =
-    val keyword = expect(TokenKind.Return, "expected return or }")
+  def parseStmt(): tree.Stmt =
+    val keyword = expect(lexer.TokenKind.Return, "expected return or }")
     expectSameLine("return value must be on the same line as return")
-    Stmt(keyword.position, StmtKind.Return(parseExpr(0)))
+    tree.Stmt(keyword.position, tree.StmtKind.Return(parseExpr(0)))
 
   // Expressions
 
   // Takes only operators that bind tighter than minPower.
-  def parseExpr(minPower: Int): Expr =
+  def parseExpr(minPower: Int): tree.Expr =
     var left = parsePostfix()
     while power(current().kind) > minPower && !newlineStops() do
       val op = advance()
       val right = parseExpr(power(op.kind))
-      left = Expr(op.position, ExprKind.Add(left, right))
+      left = tree.Expr(op.position, tree.ExprKind.Add(left, right))
     left
 
-  def parsePostfix(): Expr =
+  def parsePostfix(): tree.Expr =
     var expr = parsePrimary()
-    while at(TokenKind.LeftParen) && !newlineStops() do
-      expr = Expr(expr.pos, ExprKind.Call(expr, parseArguments()))
+    while at(lexer.TokenKind.LeftParen) && !newlineStops() do
+      expr = tree.Expr(expr.pos, tree.ExprKind.Call(expr, parseArguments()))
     expr
 
-  def parseArguments(): ArrayBuffer[Expr] =
-    val arguments = ArrayBuffer[Expr]()
+  def parseArguments(): ArrayBuffer[tree.Expr] =
+    val arguments = ArrayBuffer[tree.Expr]()
     val saved = openParen()
-    if !at(TokenKind.RightParen) then
+    if !at(lexer.TokenKind.RightParen) then
       arguments.append(parseExpr(0))
-      while at(TokenKind.Comma) do
+      while at(lexer.TokenKind.Comma) do
         advance()
         arguments.append(parseExpr(0))
     closeParen(saved, "expected , or )")
     arguments
 
-  def parsePrimary(): Expr =
+  def parsePrimary(): tree.Expr =
     current().kind match
-      case TokenKind.Int => parseIntLiteral()
-      case TokenKind.Name => parseName()
-      case TokenKind.LeftParen => parseGrouped()
+      case lexer.TokenKind.Int => parseIntLiteral()
+      case lexer.TokenKind.Name => parseName()
+      case lexer.TokenKind.LeftParen => parseGrouped()
       case _ => failHere("expected an expression")
 
-  def parseIntLiteral(): Expr =
+  def parseIntLiteral(): tree.Expr =
     val token = advance()
-    Expr(token.position, ExprKind.IntLiteral(token.text))
+    tree.Expr(token.position, tree.ExprKind.IntLiteral(token.text))
 
-  def parseName(): Expr =
+  def parseName(): tree.Expr =
     val token = advance()
-    Expr(token.position, ExprKind.Name(token.text))
+    tree.Expr(token.position, tree.ExprKind.Name(token.text))
 
-  def parseGrouped(): Expr =
+  def parseGrouped(): tree.Expr =
     val saved = openParen()
     val inner = parseExpr(0)
     closeParen(saved, "expected )")
     inner
 
 // Turns the tokens of one file, which end with Eof, into its syntax tree.
-def parse(tokens: ArrayBuffer[Token]): Program =
+def parse(tokens: ArrayBuffer[lexer.Token]): tree.Program =
   Parser(tokens).parseProgram()
