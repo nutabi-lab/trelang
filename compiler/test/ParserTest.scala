@@ -15,12 +15,22 @@ class ParserTest extends munit.FunSuite:
   def inFunction(body: String): String = "fn f() -> int {\n" + body + "\n}"
 
   def statements(body: String): List[String] =
-    parseSource(inFunction(body)).functions(0).body.map(printedStmt).toList
+    parseSource(inFunction(body)).functions(0).body.statements.map(printedStmt).toList
+
+  // The first statement, which starts at line 2, column 1.
+  def firstStmt(body: String): tree.Stmt =
+    parseSource(inFunction(body)).functions(0).body.statements(0)
+
+  def firstExpr(body: String): tree.Expr =
+    firstStmt(body).kind match
+      case tree.StmtKind.Expression(value) => value
+      case _ => fail("not an expression: " + body)
 
   // The value of `return`, which starts at line 2, column 8.
   def returned(expr: String): tree.Expr =
-    parseSource(inFunction("return " + expr)).functions(0).body(0).kind match
-      case tree.StmtKind.Return(value) => value
+    firstExpr("return " + expr).kind match
+      case tree.ExprKind.Return(Some(value)) => value
+      case _ => fail("not a return with a value: " + expr)
 
   def grouped(expr: String): String =
     val out = StringBuilder()
@@ -62,7 +72,123 @@ class ParserTest extends munit.FunSuite:
     assertEquals(printed("fn f(\n  a: int,\n  b: int\n) -> int {\n  return a\n}"),
       "fn f(a: int, b: int) -> int\n  return a\n")
 
+  test("a function without -> has no return type"):
+    assertEquals(printed("fn f() { return 1 }"), "fn f()\n  return 1\n")
+    assertEquals(printed("fn f(a: int) { }"), "fn f(a: int)\n")
+
+  // Variables and assignment
+
+  test("let and var"):
+    assertEquals(statements("let x = 1"), List("let x = 1"))
+    assertEquals(statements("var x = 1 + 2"), List("var x = (1 + 2)"))
+    assertEquals(statements("let x: int = 1\nvar y: bool = x"), List("let x: int = 1", "var y: bool = x"))
+
+  test("let _ throws a value away"):
+    assertEquals(statements("let _ = f()"), List("let _ = f()"))
+    assertEquals(statements("let _: int = f()"), List("let _: int = f()"))
+    assertEquals(errorInFunction("var _ = 1"), (2, 5))
+
+  test("_ is not a value or a target"):
+    assertEquals(errorInFunction("_"), (2, 1))
+    assertEquals(errorInFunction("_ = 1"), (2, 1))
+    assertEquals(errorInFunction("return _ + 1"), (2, 8))
+
+  test("incomplete let and var"):
+    assertEquals(errorInFunction("let = 1"), (2, 5))
+    assertEquals(errorInFunction("let 1 = 2"), (2, 5))
+    assertEquals(errorInFunction("let x"), (3, 1))
+    assertEquals(errorInFunction("let x 1"), (2, 7))
+    assertEquals(errorInFunction("let x += 1"), (2, 7))
+    assertEquals(errorInFunction("let x: = 1"), (2, 8))
+    assertEquals(errorInFunction("let x: int 1"), (2, 12))
+    assertEquals(errorInFunction("var x ="), (3, 1))
+
+  test("assignment"):
+    assertEquals(statements("x = 1"), List("x = 1"))
+    assertEquals(statements("x = y + 1; y = 2"), List("x = (y + 1)", "y = 2"))
+
+  test("every compound assignment"):
+    for op <- List("+", "-", "*", "/", "%", "<<", ">>", "&", "^", "|") do
+      assertEquals(statements("x " + op + "= 1 + 2"), List("x " + op + "= (1 + 2)"))
+
+  // The checker rejects the ones that are not variables.
+  test("the target of an assignment may be any expression"):
+    assertEquals(statements("f(1) = 2"), List("f(1) = 2"))
+    assertEquals(statements("a + b *= 2"), List("(a + b) *= 2"))
+
+  test("an assignment is not an expression"):
+    assertEquals(errorInFunction("a = b = c"), (2, 7))
+    assertEquals(errorInFunction("(a = b)"), (2, 4))
+    assertEquals(errorInFunction("f(a = b)"), (2, 5))
+    assertEquals(errorInFunction("(let a = 1)"), (2, 2))
+
+  test("a newline may come after the operator of an assignment, not before it"):
+    assertEquals(statements("x =\n1"), List("x = 1"))
+    assertEquals(statements("x +=\n1"), List("x += 1"))
+    assertEquals(statements("let x =\n1"), List("let x = 1"))
+    assertEquals(errorInFunction("x\n= 1"), (3, 1))
+    assertEquals(errorInFunction("x\n+= 1"), (3, 1))
+
+  // Expressions as statements
+
+  test("an expression is a statement"):
+    assertEquals(statements("f(1)\nx + 1\n2"), List("f(1)", "(x + 1)", "2"))
+
+  test("a statement may start with - only if no space follows"):
+    assertEquals(statements("-1"), List("-1"))
+    assertEquals(statements("-a - 1"), List("((-a) - 1)"))
+    assertEquals(statements("-(1)"), List("(-1)"))
+    assertEquals(errorInFunction("- 1"), (2, 1))
+    assertEquals(errorInFunction("- a"), (2, 1))
+    assertEquals(errorInFunction("-\na"), (2, 1))
+    assertEquals(errorInFunction("-\n a"), (2, 1))
+    assertEquals(errorInFunction("a; - 1"), (2, 4))
+    assertEquals(errorInFunction("{ - 1 }"), (2, 3))
+
+  test("- followed by a space is fine later in a statement"):
+    assertEquals(statements("let x = - 1"), List("let x = -1"))
+    assertEquals(statements("(- a)"), List("(-a)"))
+
   // Expressions
+
+  test("the value ()"):
+    assertEquals(grouped("()"), "()")
+    assertEquals(grouped("(())"), "()")
+    assertEquals(grouped("f((), (\n))"), "f((), ())")
+
+  test("a block is an expression"):
+    assertEquals(statements("{ }"), List("{ }"))
+    assertEquals(statements("{ 1 }"), List("{ 1 }"))
+    assertEquals(statements("let x = { let y = 1; y + 1 }"), List("let x = { let y = 1; (y + 1) }"))
+    assertEquals(statements("{ { 1 } + 2 }"), List("{ ({ 1 } + 2) }"))
+    assertEquals(grouped("f({ 1 }, 2)"), "f({ 1 }, 2)")
+
+  test("statements in a block are separated as in a function"):
+    assertEquals(statements("{\n;f()\ng();;h()\n}"), List("{ f(); g(); h() }"))
+    assertEquals(errorInFunction("{ f() g() }"), (2, 7))
+
+  test("a block in parentheses keeps its newlines"):
+    assertEquals(statements("({ f(x)\n(y) })"), List("{ f(x); y }"))
+    assertEquals(statements("f({ a\n-1 })"), List("f({ a; -1 })"))
+
+  test("after a block in parentheses, newlines are ignored again"):
+    assertEquals(statements("({ 1 }\n+ 2)"), List("({ 1 } + 2)"))
+    assertEquals(statements("({ (1) }\n+ 2)"), List("({ 1 } + 2)"))
+    assertEquals(errorInFunction("{ (1) }\n+ 2"), (3, 1))
+
+  test("return is an expression, and takes everything after it"):
+    assertEquals(statements("1 + return 2 + 3"), List("(1 + (return (2 + 3)))"))
+    assertEquals(statements("(return 1) + 2"), List("((return 1) + 2)"))
+    assertEquals(statements("(return f)(1)"), List("(return f)(1)"))
+    assertEquals(statements("-return 1"), List("(-(return 1))"))
+    assertEquals(statements("return return 1"), List("return return 1"))
+    assertEquals(statements("return { 1 }"), List("return { 1 }"))
+
+  test("return without a value"):
+    assertEquals(printed("fn f() { return }"), "fn f()\n  return\n")
+    assertEquals(statements("return; return"), List("return", "return"))
+    assertEquals(statements("(return)"), List("return"))
+    assertEquals(statements("f(return, 1)"), List("f(return, 1)"))
 
   test("names and literals"):
     assertEquals(grouped("x"), "x")
@@ -174,11 +300,11 @@ class ParserTest extends munit.FunSuite:
 
   test("a newline before - ends the expression, except inside parentheses"):
     assertEquals(errorInFunction("return a\n- 1"), (3, 1))
-    assertEquals(errorInFunction("return a\n-1"), (3, 1))
+    assertEquals(statements("return a\n-1"), List("return a", "-1"))
     assertEquals(grouped("(a\n- 1)"), "(a - 1)")
 
   test("a newline before ( ends the expression"):
-    assertEquals(errorInFunction("return f\n(1)"), (3, 1))
+    assertEquals(statements("return f\n(1)"), List("return f", "1"))
 
   test("newlines inside parentheses are ignored"):
     assertEquals(grouped("(1\n+ 2)"), "(1 + 2)")
@@ -192,14 +318,15 @@ class ParserTest extends munit.FunSuite:
   test("newlines count again after the closing parenthesis"):
     assertEquals(errorInFunction("return (1)\n+ 2"), (3, 1))
     assertEquals(errorInFunction("return f(1)\n+ 2"), (3, 1))
-    assertEquals(errorInFunction("return f()\n(1)"), (3, 1))
+    assertEquals(statements("return f()\n(1)"), List("return f()", "1"))
 
   test("an inner closing parenthesis does not end the outer ones"):
     assertEquals(grouped("((1)\n+ 2)"), "(1 + 2)")
     assertEquals(grouped("f(g(1)\n+ 2)"), "f((g(1) + 2))")
 
   test("the value of return starts on the same line"):
-    assertEquals(errorInFunction("return\n1"), (3, 1))
+    assertEquals(statements("return\n1"), List("return", "1"))
+    assertEquals(errorInFunction("(return\n1)"), (3, 1))
 
   test("the { of a function is on the same line"):
     assertEquals(errorAt("fn f() -> int\n{ return 1 }"), (2, 1))
@@ -213,8 +340,9 @@ class ParserTest extends munit.FunSuite:
     assertEquals(place(function.parameters(0).paramType.pos), (1, 11))
     assertEquals(place(function.parameters(1).pos), (1, 16))
     assertEquals(place(function.parameters(1).paramType.pos), (1, 19))
-    assertEquals(place(function.returnType.pos), (1, 27))
-    assertEquals(place(function.body(0).pos), (2, 3))
+    assertEquals(function.returnType.map(t => place(t.pos)), Some((1, 27)))
+    assertEquals(place(function.body.pos), (1, 32))
+    assertEquals(place(function.body.statements(0).pos), (2, 3))
 
   test("names and literals are at their first character"):
     assertEquals(place(returned("abc").pos), (2, 8))
@@ -232,6 +360,21 @@ class ParserTest extends munit.FunSuite:
     assertEquals(place(returned("-a").pos), (2, 8))
     assertEquals(place(returned("-1").pos), (2, 8))
 
+  test("let and var are at the keyword, an assignment at its operator"):
+    assertEquals(place(firstStmt("  let x = 1").pos), (2, 3))
+    assertEquals(place(firstStmt("var x = 1").pos), (2, 1))
+    assertEquals(place(firstStmt("x = 1").pos), (2, 3))
+    assertEquals(place(firstStmt("x <<= 1").pos), (2, 3))
+
+  test("an expression statement is where its expression is"):
+    assertEquals(place(firstStmt("a + b").pos), (2, 3))
+    assertEquals(place(firstStmt("return 1").pos), (2, 1))
+
+  test("return, blocks and () are at their first character"):
+    assertEquals(place(returned("return 1").pos), (2, 8))
+    assertEquals(place(returned("{ 1 }").pos), (2, 8))
+    assertEquals(place(returned("()").pos), (2, 8))
+
   test("a call is at its callee"):
     assertEquals(place(returned("f(1)").pos), (2, 8))
     assertEquals(place(returned("(f)(1)").pos), (2, 9))
@@ -248,12 +391,12 @@ class ParserTest extends munit.FunSuite:
     assertEquals(errorAt("fn f(a) -> int { }"), (1, 7))
     assertEquals(errorAt("fn f(a:) -> int { }"), (1, 8))
     assertEquals(errorAt("fn f(a: int b: int) -> int { }"), (1, 13))
-    assertEquals(errorAt("fn f() { }"), (1, 8))
+    assertEquals(errorAt("fn f() int { }"), (1, 8))
     assertEquals(errorAt("fn f() -> { }"), (1, 11))
     assertEquals(errorAt("fn f() -> int return 1"), (1, 15))
 
   test("only statements are allowed in a body"):
-    assertEquals(errorInFunction("1"), (2, 1))
+    assertEquals(errorInFunction("int: x"), (2, 4))
     assertEquals(errorInFunction("fn g() -> int { }"), (2, 1))
 
   test("incomplete expressions"):
@@ -262,10 +405,8 @@ class ParserTest extends munit.FunSuite:
     assertEquals(errorInFunction("return * 1"), (2, 8))
     assertEquals(errorInFunction("return 1 -"), (3, 1))
     assertEquals(errorInFunction("return -"), (3, 1))
-    assertEquals(errorInFunction("return ()"), (2, 9))
     assertEquals(errorInFunction("return (1 2)"), (2, 11))
     assertEquals(errorInFunction("return f(1 2)"), (2, 12))
-    assertEquals(errorAt("fn f() -> int { return }"), (1, 24))
     assertEquals(errorAt("fn f() -> int { return 1 + }"), (1, 28))
 
   test("a comma needs something on both sides"):
@@ -283,7 +424,13 @@ class ParserTest extends munit.FunSuite:
     assertEquals(errorAt("fn f() -> int {\nreturn 1\nfn g() -> int { }"), (3, 1))
 
   test("messages name everything that fits"):
-    assertEquals(errorMessage("fn f() -> int {\n  return 1\n"), "expected return or }")
+    assertEquals(errorMessage("fn f() -> int {\n  return 1\n"), "expected a statement or }")
+    assertEquals(errorMessage("fn f() { return"), "expected ;, }, or newline")
+    assertEquals(errorMessage("fn f() int { }"), "expected -> or {")
+    assertEquals(errorMessage(inFunction("let x 1")), "expected : or =")
+    assertEquals(errorMessage(inFunction("let x: int 1")), "expected =")
+    assertEquals(errorMessage(inFunction("let 1 = 2")), "expected variable name")
+    assertEquals(errorMessage(inFunction("- 1")), "a statement cannot start with - and a space")
     assertEquals(errorMessage(inFunction("return f(1 2)")), "expected , or )")
     assertEquals(errorMessage(inFunction("return (1 2)")), "expected )")
     assertEquals(errorMessage("fn f(a: int b: int) -> int { }"), "expected , or )")

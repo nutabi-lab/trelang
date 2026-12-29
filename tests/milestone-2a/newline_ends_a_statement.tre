@@ -1,0 +1,15 @@
+// expect-exit: 3
+fn one() -> int {
+    let f = 1
+    return f
+    (2)
+}
+
+fn main() -> int {
+    let x = one()
+    let y = (x
+        + 1)
+    let z =
+        x + y
+    z
+}

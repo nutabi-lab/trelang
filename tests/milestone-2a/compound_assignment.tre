@@ -1,0 +1,24 @@
+// expect-stdout: 15
+// expect-stdout: 12
+// expect-stdout: 60
+// expect-stdout: 8
+// expect-stdout: 3
+// expect-stdout: 48
+// expect-stdout: 12
+// expect-stdout: 8
+// expect-stdout: 11
+// expect-stdout: 10
+fn main() -> int {
+    var x = 10
+    x += 5; print_int(x)
+    x -= 3; print_int(x)
+    x *= 5; print_int(x)
+    x /= 7; print_int(x)
+    x %= 5; print_int(x)
+    x <<= 4; print_int(x)
+    x >>= 2; print_int(x)
+    x &= 9; print_int(x)
+    x |= 3; print_int(x)
+    x ^= 1; print_int(x)
+    0
+}

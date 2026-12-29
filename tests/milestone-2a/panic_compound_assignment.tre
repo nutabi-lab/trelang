@@ -1,0 +1,9 @@
+// expect-stdout: 1
+// expect-panic: 6:7 integer overflow
+fn main() -> int {
+    var x = 9223372036854775807
+    print_int(1)
+    x += 1
+    print_int(2)
+    0
+}

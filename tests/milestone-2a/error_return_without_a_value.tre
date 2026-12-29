@@ -1,0 +1,5 @@
+// expect-error: 3:5 expected int, got unit
+fn main() -> int {
+    return
+    1
+}

@@ -4,6 +4,7 @@ import scala.collection.mutable.ArrayBuffer
 
 // Prints the syntax tree in a form close to the source, without positions.
 // Every operator gets parentheses, so the output shows how operators were grouped.
+// Each statement of a function is on a line of its own; blocks inside it are on one line.
 
 def printProgram(out: StringBuilder, program: tree.Program): Unit =
   var i = 0
@@ -11,13 +12,56 @@ def printProgram(out: StringBuilder, program: tree.Program): Unit =
     printFunction(out, program.functions(i))
     i += 1
 
+def printStmt(out: StringBuilder, stmt: tree.Stmt): Unit =
+  stmt.kind match
+    case tree.StmtKind.Declare(mutable, name, declaredType, value) =>
+      out.append(if mutable then "var " else "let ")
+      out.append(name)
+      printDeclaredType(out, declaredType)
+      out.append(" = ")
+      printExpr(out, value)
+    case tree.StmtKind.Assign(target, op, value) =>
+      printExpr(out, target)
+      out.append(" ")
+      printAssignOp(out, op)
+      out.append("= ")
+      printExpr(out, value)
+    case tree.StmtKind.Expression(value) => printExpr(out, value)
+
+def printExpr(out: StringBuilder, expr: tree.Expr): Unit =
+  expr.kind match
+    case tree.ExprKind.IntLiteral(text) => out.append(text)
+    case tree.ExprKind.Unit => out.append("()")
+    case tree.ExprKind.Name(name) => out.append(name)
+    case tree.ExprKind.Negate(operand) =>
+      out.append("(-")
+      printOperand(out, operand)
+      out.append(")")
+    case tree.ExprKind.Binary(op, left, right) =>
+      out.append("(")
+      printOperand(out, left)
+      out.append(" ")
+      out.append(ops.symbol(op))
+      out.append(" ")
+      printOperand(out, right)
+      out.append(")")
+    case tree.ExprKind.Call(callee, arguments) =>
+      printOperand(out, callee)
+      out.append("(")
+      printArguments(out, arguments)
+      out.append(")")
+    case tree.ExprKind.Nested(block) => printBlock(out, block)
+    case tree.ExprKind.Return(value) =>
+      out.append("return")
+      printReturnValue(out, value)
+
 private def printFunction(out: StringBuilder, function: tree.FunctionDecl): Unit =
   out.append("fn ")
   out.append(function.name)
   out.append("(")
   printParameters(out, function.parameters)
-  out.append(") -> ")
-  out.append(function.returnType.name)
+  out.append(")")
+  printReturnType(out, function.returnType)
   out.append("\n")
   printBody(out, function.body)
 
@@ -33,41 +77,58 @@ private def printParameter(out: StringBuilder, parameter: tree.Parameter): Unit 
   out.append(": ")
   out.append(parameter.paramType.name)
 
-private def printBody(out: StringBuilder, body: ArrayBuffer[tree.Stmt]): Unit =
+private def printReturnType(out: StringBuilder, returnType: Option[tree.TypeName]): Unit =
+  returnType match
+    case Some(typeName) =>
+      out.append(" -> ")
+      out.append(typeName.name)
+    case None =>
+
+private def printBody(out: StringBuilder, body: tree.Block): Unit =
   var i = 0
-  while i < body.length do
+  while i < body.statements.length do
     out.append("  ")
-    printStmt(out, body(i))
+    printStmt(out, body.statements(i))
     out.append("\n")
     i += 1
 
-def printStmt(out: StringBuilder, stmt: tree.Stmt): Unit =
-  stmt.kind match
-    case tree.StmtKind.Return(value) =>
-      out.append("return ")
-      printExpr(out, value)
+private def printDeclaredType(out: StringBuilder, declaredType: Option[tree.TypeName]): Unit =
+  declaredType match
+    case Some(typeName) =>
+      out.append(": ")
+      out.append(typeName.name)
+    case None =>
 
-def printExpr(out: StringBuilder, expr: tree.Expr): Unit =
+private def printAssignOp(out: StringBuilder, op: Option[ops.BinaryOp]): Unit =
+  op match
+    case Some(binary) => out.append(ops.symbol(binary))
+    case None =>
+
+private def printBlock(out: StringBuilder, block: tree.Block): Unit =
+  out.append("{ ")
+  var i = 0
+  while i < block.statements.length do
+    if i > 0 then out.append("; ")
+    printStmt(out, block.statements(i))
+    i += 1
+  if i > 0 then out.append(" ")
+  out.append("}")
+
+private def printReturnValue(out: StringBuilder, value: Option[tree.Expr]): Unit =
+  value match
+    case Some(expr) =>
+      out.append(" ")
+      printExpr(out, expr)
+    case None =>
+
+// A return takes everything after it, so as an operand it needs parentheses.
+private def printOperand(out: StringBuilder, expr: tree.Expr): Unit =
   expr.kind match
-    case tree.ExprKind.IntLiteral(text) => out.append(text)
-    case tree.ExprKind.Name(name) => out.append(name)
-    case tree.ExprKind.Negate(operand) =>
-      out.append("(-")
-      printExpr(out, operand)
-      out.append(")")
-    case tree.ExprKind.Binary(op, left, right) =>
+    case tree.ExprKind.Return(_) =>
       out.append("(")
-      printExpr(out, left)
-      out.append(" ")
-      out.append(ops.symbol(op))
-      out.append(" ")
-      printExpr(out, right)
+      printExpr(out, expr)
       out.append(")")
-    case tree.ExprKind.Call(callee, arguments) =>
-      printExpr(out, callee)
-      out.append("(")
-      printArguments(out, arguments)
-      out.append(")")
+    case _ => printExpr(out, expr)
 
 private def printArguments(out: StringBuilder, arguments: ArrayBuffer[tree.Expr]): Unit =
   var i = 0

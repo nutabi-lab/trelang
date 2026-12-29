@@ -1,0 +1,6 @@
+// expect-error: 3:5 a
+fn f(a: int) {
+    a += 1
+}
+
+fn main() -> int { 0 }

@@ -1,0 +1,7 @@
+// expect-error: 3:5 a
+fn f(a: int) -> int {
+    let a = 2
+    a
+}
+
+fn main() -> int { f(1) }

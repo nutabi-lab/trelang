@@ -13,6 +13,10 @@ _Noreturn void rt_panic(const char *file, int64_t line, int64_t column,
     exit(PANIC_EXIT_CODE);
 }
 
+void rt_print_int(int64_t value) {
+    printf("%lld\n", (long long)value);
+}
+
 int main(void) {
     int64_t code = tre_main();
     if (code < 0 || code > 255) {

@@ -15,8 +15,9 @@ This document describes the plan. Anything not built yet may change.
 - Types and enum variants start with a capital letter, except built-in types. Variables and functions do not.
 - Declarations may be used before they appear.
 - Top-level `let` accepts literals and integer arithmetic only.
-- A parameter hides a function with the same name.
+- A parameter or variable hides a function with the same name.
 - Statements after a `return` are checked, but never run.
+- `print_int(n: int)` prints the number and a newline, until there are strings. A program may not define a function with a built-in function's name, but a variable may hide it.
 - `fn main() -> int`, optionally `fn main(args: []str) -> int`. Returning anything outside 0 to 255 panics.
 
 ### Operators
@@ -50,10 +51,10 @@ The lexer only records on each token whether a newline came before it. The parse
 5. An opening `{` is on the same line as its `fn`, `if`, `while`, `for` or `match`. `else` may start the line after `}`. `else if` is allowed.
 6. `;` means exactly what a newline between statements means. Extra ones are allowed, like empty lines.
 7. A statement may not start with `-` followed by a space.
-8. The value of `return` starts on the same line.
+8. The value of `return` starts on the same line. There is none before a newline, `}`, `)`, `,` or `;`.
 9. A struct literal directly in the head of `if`, `while`, `for` or `match` needs parentheses. Being inside `()` or `[]` lifts this.
 
-**Values.** A block's value is its last expression. Statements have type `unit`, as does a block ending in a declaration or assignment. An expression statement whose type is not `unit` or `never` is an error; `let _ = f()` discards explicitly. `if` without `else` has type `unit`, and so must its body.
+**Values.** A block's value is its last expression. Statements have type `unit`, as does a block ending in a declaration or assignment. An expression statement whose type is not `unit` or `never` is an error; `let _ = f()` discards explicitly, and declares nothing. `if` without `else` has type `unit`, and so must its body.
 
 ## 3. Types and inference
 
@@ -61,7 +62,7 @@ The lexer only records on each token whether a newline came before it. The parse
 - No implicit conversions. `int(c)` and `u8(n)` convert, and panic if the value does not fit.
 - Overflow and division by zero panic, as do the smallest value `/` or `%` -1, and shifts by a negative amount or by the width or more. `<<` discards the high bits; `>>` on `int` keeps the sign. `wrapping_add` and `wrapping_mul` are functions.
 - `'a'` is an ASCII-only `u8`. Escapes: `\n \t \r \\ \" \' \0`.
-- `never` is the type of `return`, `break`, `continue`, `panic(...)`, `exit(code)` and `while true` without `break`. Joined with `T` it gives `T`. A block containing a `never` statement is `never`. Functions may declare `-> never`. It cannot be a type argument.
+- `never` is the type of `return`, `break`, `continue`, `panic(...)`, `exit(code)` and `while true` without `break`. Joined with `T` it gives `T`. A block containing a `never` statement is `never`, and its last expression may have any type. Declarations and assignments are `unit`, and operators and calls keep their own type, even when a part of them is `never`. Functions may declare `-> never`. It cannot be a type argument.
 - `==` works on integers, `bool`, `str` by content, pointers by address, and enums where no variant has a payload. Everything else is an error.
 - Shadowing is allowed in an inner scope, not in the same one.
 
@@ -80,6 +81,8 @@ Strictly left to right. Reading a variable, field or element copies it at that p
 ## 4. Variables, structs, pointers
 
 - `let` is immutable, `var` mutable; an initialiser is required. Parameters are immutable.
+- A name is visible after its own declaration, so in an inner scope `let x = x + 1` reads the outer `x`. Parameters and the top level of the body are one scope.
+- A variable cannot be a `never`. `x += v` reads `x`, then evaluates `v`, then stores; a panic is reported at the `+=`.
 - Structs are values, copied on assignment. Explicit pointers `*T`, never null. `*p` dereferences.
 - A *mutable place* is rooted in a `var`, or reached through a pointer or a slice element. Assignment and `&` need one.
 - `.` dereferences one pointer level. A method taking `self: *T` takes the address of its receiver.
