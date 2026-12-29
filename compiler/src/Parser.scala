@@ -113,12 +113,24 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
 
   // Takes only operators that bind tighter than minPower.
   def parseExpr(minPower: Int): tree.Expr =
-    var left = parsePostfix()
+    var left = parsePrefix()
     while power(current().kind) > minPower && !newlineStops() do
       val op = advance()
       val right = parseExpr(power(op.kind))
       left = tree.Expr(op.position, tree.ExprKind.Binary(parseBinaryOp(op.kind), left, right))
     left
+
+  def parsePrefix(): tree.Expr =
+    val c = current()
+    c.kind match
+      case lexer.TokenKind.Minus =>
+        advance()
+        val kind = if current().kind == lexer.TokenKind.Int then
+          tree.ExprKind.IntLiteral(c.text + advance().text)
+        else
+          tree.ExprKind.Negate(parsePrefix())
+        tree.Expr(c.position, kind)
+      case _ => parsePostfix()
 
   def parsePostfix(): tree.Expr =
     var expr = parsePrimary()
