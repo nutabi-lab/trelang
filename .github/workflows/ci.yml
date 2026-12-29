@@ -11,7 +11,7 @@ permissions:
 env:
   # Folders of finished milestones, e.g. "tests/milestone-1 tests/milestone-2a".
   # Add a folder in the change that finishes it.
-  FINISHED: ""
+  FINISHED: "tests/milestone-1"
 
 jobs:
   test:

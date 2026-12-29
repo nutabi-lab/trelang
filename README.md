@@ -2,11 +2,11 @@
 
 A small, statically typed, compiled programming language, built for fun. The goal is a compiler written in `tre` itself, and then using the language for real command-line tools.
 
-> **Status:** working on milestone 1. The lexer, parser, checker and intermediate representation (IR) are done and the C output is next. There is no working compiler yet, and everything below may change.
+> **Status:** milestone 1 is done: the compiler builds programs made of functions, `int`, calls and `+`. Milestone 2 is next, and everything below may change.
 
 ## A taste
 
-The first program the compiler needs to handle:
+The first program the compiler could handle:
 
 ```
 fn add(a: int, b: int) -> int {
@@ -16,6 +16,25 @@ fn add(a: int, b: int) -> int {
 fn main() -> int {
     return add(40, 2)
 }
+```
+
+Save it as `add.tre` and run it:
+
+```sh
+./tre run add.tre
+echo $?    # 42
+```
+
+There is no printing yet, so a program's only result is its exit code, from 0 to 255. Mistakes in the source are reported with their position:
+
+```
+add.tre:6:12: error: undefined name: ad
+```
+
+A program that goes wrong while running, for example because a sum does not fit in 64 bits, stops with exit code 101:
+
+```
+add.tre:2:14: panic: integer overflow
 ```
 
 ## Planned design
@@ -32,11 +51,23 @@ fn main() -> int {
 
 The full plan is in [docs/design.md](docs/design.md).
 
-The first compiler is written in Scala 3. It translates `tre` to C, which clang turns into a native program.
+## How it works
+
+The first compiler is written in Scala 3. It translates `tre` to C, which clang turns into a native program. Each stage is one file in [compiler/src](compiler/src):
+
+| Stage | |
+|---|---|
+| `Lexer.scala` | Splits the source into tokens |
+| `Parser.scala` | Builds the syntax tree |
+| `Checker.scala` | Checks names and types, and builds the typed tree |
+| `Lower.scala` | Flattens the typed tree into the intermediate representation (IR): simple numbered steps |
+| `CGen.scala` | Prints the IR as C |
+
+The C is compiled together with a small runtime in [runtime](runtime). To read it, run `build/trec FILE.tre`.
 
 ## Roadmap
 
-- [ ] 1. Functions and integers: the program above exits with 42
+- [x] 1. Functions and integers: the program above exits with 42
 - [ ] 2. Variables, `if`, loops, type inference and clear error messages
 - [ ] 3. Structs, pointers, methods, slices, strings, arenas and C calls
 - [ ] 4. Tagged unions and `match`
@@ -53,9 +84,10 @@ You need macOS, [Scala CLI](https://scala-cli.virtuslab.org), Python 3 and clang
 |---|---|
 | `make` | Build the compiler |
 | `make unit` | Test the Scala code |
-| `make lang` | Run the language tests in `tests/` |
+| `make lang` | Run the language tests in `tests/`: small programs with the expected result in a comment |
 | `make lang T=tests/milestone-1` | Run one milestone's tests |
 | `./tre run FILE.tre` | Compile and run a program |
+| `./tre build FILE.tre [OUTPUT]` | Compile a program to an executable |
 
 ## How it's made
 

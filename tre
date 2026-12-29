@@ -27,7 +27,12 @@ compile() {
 case $command in
     build)
         [ $# -le 3 ] || usage
-        compile "${3:-$(basename "$file" .tre)}"
+        output=${3:-$(basename "$file" .tre)}
+        if [ "$output" -ef "$file" ]; then
+            echo "error: the output would overwrite $file" >&2
+            exit 2
+        fi
+        compile "$output"
         ;;
     run)
         [ $# -eq 2 ] || usage

@@ -1,0 +1,103 @@
+import scala.collection.mutable.ArrayBuffer
+
+class CGenTest extends munit.FunSuite:
+  def generated(source: String, path: String = "a.tre"): String = compiler.compile(source, path)
+
+  // Lines without indentation, leaving out empty ones.
+  def linesOf(text: String): List[String] =
+    text.linesIterator.map(_.trim).filter(line => !line.isEmpty).toList
+
+  def assertGenerates(source: String, expected: String)(using munit.Location): Unit =
+    assertEquals(linesOf(generated(source)), linesOf(expected))
+
+  // The file argument of rt_panic, as it is written in C.
+  def panicPath(path: String): String =
+    val c = generated("fn main() -> int { return 1 + 2 }", path)
+    val start = c.indexOf("rt_panic(") + "rt_panic(".length
+    c.substring(start, c.indexOf(", 1, 29, ", start))
+
+  test("a whole program"):
+    assertGenerates("fn add(a: int, b: int) -> int {\n    return a + b\n}\nfn main() -> int {\n    return add(40, 2)\n}", """
+      #include "tre_runtime.h"
+
+      int64_t tre_add(int64_t t0, int64_t t1);
+      int64_t tre_main(void);
+
+      int64_t tre_add(int64_t t0, int64_t t1) {
+          int64_t t2;
+          if (__builtin_add_overflow(t0, t1, &t2))
+              rt_panic("a.tre", 2, 14, "integer overflow");
+          return t2;
+      }
+
+      int64_t tre_main(void) {
+          int64_t t0;
+          int64_t t1;
+          int64_t t2;
+          t0 = 40;
+          t1 = 2;
+          t2 = tre_add(t0, t1);
+          return t2;
+      }
+    """)
+
+  test("prototypes come first, so a function can be called before it is declared"):
+    assertGenerates("fn main() -> int { return seven() }\nfn seven() -> int { return 7 }", """
+      #include "tre_runtime.h"
+      int64_t tre_main(void);
+      int64_t tre_seven(void);
+      int64_t tre_main(void) {
+          int64_t t0;
+          t0 = tre_seven();
+          return t0;
+      }
+      int64_t tre_seven(void) {
+          int64_t t0;
+          t0 = 7;
+          return t0;
+      }
+    """)
+
+  test("a parameter is not declared again"):
+    assertGenerates("fn id(a: int) -> int { return a }\nfn main() -> int { return 0 }", """
+      #include "tre_runtime.h"
+      int64_t tre_id(int64_t t0);
+      int64_t tre_main(void);
+      int64_t tre_id(int64_t t0) {
+          return t0;
+      }
+      int64_t tre_main(void) {
+          int64_t t0;
+          t0 = 0;
+          return t0;
+      }
+    """)
+
+  test("the largest literal keeps its value"):
+    val c = generated("fn main() -> int { return 9223372036854775807 }")
+    assert(linesOf(c).contains("t0 = 9223372036854775807;"), c)
+
+  test("a panic names the file its position belongs to"):
+    val source = "fn main() -> int { return 1 + 2 }"
+    val program = lower.lower(checker.check(parser.parse(lexer.lex(source, 1)), 1))
+    val c = cgen.generate(program, ArrayBuffer("first.tre", "second.tre"))
+    assert(c.contains("rt_panic(\"second.tre\", 1, 29, "), c)
+    assert(!c.contains("first.tre"), c)
+
+  test("printable characters in a path stay as they are"):
+    assertEquals(panicPath("my dir/~100%'s.tre"), "\"my dir/~100%'s.tre\"")
+
+  test("quotes and backslashes in a path are escaped"):
+    assertEquals(panicPath("a\"b\\n.tre"), "\"a\\042b\\134n.tre\"")
+
+  // ??/ means a backslash in C11.
+  test("question marks in a path are escaped"):
+    assertEquals(panicPath("a??/b.tre"), "\"a\\077\\077/b.tre\"")
+
+  // Three digits, so a digit after the escape is not taken as part of it.
+  test("control characters in a path are escaped with three digits"):
+    assertEquals(panicPath("a\n1\t2\u007f.tre"), "\"a\\0121\\0112\\177.tre\"")
+
+  // Main passes the path with one character per byte. These two are the UTF-8 for an e with an accent.
+  test("bytes outside ASCII in a path are escaped"):
+    assertEquals(panicPath("caf\u00c3\u00a91.tre"), "\"caf\\303\\2511.tre\"")
