@@ -12,6 +12,49 @@ def printProgram(out: StringBuilder, program: tree.Program): Unit =
     printFunction(out, program.functions(i))
     i += 1
 
+def printStmt(out: StringBuilder, stmt: tree.Stmt): Unit =
+  stmt.kind match
+    case tree.StmtKind.Declare(mutable, name, declaredType, value) =>
+      out.append(if mutable then "var " else "let ")
+      out.append(name)
+      printDeclaredType(out, declaredType)
+      out.append(" = ")
+      printExpr(out, value)
+    case tree.StmtKind.Assign(target, op, value) =>
+      printExpr(out, target)
+      out.append(" ")
+      printAssignOp(out, op)
+      out.append("= ")
+      printExpr(out, value)
+    case tree.StmtKind.Expression(value) => printExpr(out, value)
+
+def printExpr(out: StringBuilder, expr: tree.Expr): Unit =
+  expr.kind match
+    case tree.ExprKind.IntLiteral(text) => out.append(text)
+    case tree.ExprKind.Unit => out.append("()")
+    case tree.ExprKind.Name(name) => out.append(name)
+    case tree.ExprKind.Negate(operand) =>
+      out.append("(-")
+      printExpr(out, operand)
+      out.append(")")
+    case tree.ExprKind.Binary(op, left, right) =>
+      out.append("(")
+      printExpr(out, left)
+      out.append(" ")
+      out.append(ops.symbol(op))
+      out.append(" ")
+      printExpr(out, right)
+      out.append(")")
+    case tree.ExprKind.Call(callee, arguments) =>
+      printExpr(out, callee)
+      out.append("(")
+      printArguments(out, arguments)
+      out.append(")")
+    case tree.ExprKind.Nested(block) => printBlock(out, block)
+    case tree.ExprKind.Return(value) =>
+      out.append("return")
+      printReturnValue(out, value)
+
 private def printFunction(out: StringBuilder, function: tree.FunctionDecl): Unit =
   out.append("fn ")
   out.append(function.name)
@@ -49,22 +92,6 @@ private def printBody(out: StringBuilder, body: tree.Block): Unit =
     out.append("\n")
     i += 1
 
-def printStmt(out: StringBuilder, stmt: tree.Stmt): Unit =
-  stmt.kind match
-    case tree.StmtKind.Declare(mutable, name, declaredType, value) =>
-      out.append(if mutable then "var " else "let ")
-      out.append(name)
-      printDeclaredType(out, declaredType)
-      out.append(" = ")
-      printExpr(out, value)
-    case tree.StmtKind.Assign(target, op, value) =>
-      printExpr(out, target)
-      out.append(" ")
-      printAssignOp(out, op)
-      out.append("= ")
-      printExpr(out, value)
-    case tree.StmtKind.Expression(value) => printExpr(out, value)
-
 private def printDeclaredType(out: StringBuilder, declaredType: Option[tree.TypeName]): Unit =
   declaredType match
     case Some(typeName) =>
@@ -76,33 +103,6 @@ private def printAssignOp(out: StringBuilder, op: Option[ops.BinaryOp]): Unit =
   op match
     case Some(binary) => out.append(ops.symbol(binary))
     case None =>
-
-def printExpr(out: StringBuilder, expr: tree.Expr): Unit =
-  expr.kind match
-    case tree.ExprKind.IntLiteral(text) => out.append(text)
-    case tree.ExprKind.Unit => out.append("()")
-    case tree.ExprKind.Name(name) => out.append(name)
-    case tree.ExprKind.Negate(operand) =>
-      out.append("(-")
-      printExpr(out, operand)
-      out.append(")")
-    case tree.ExprKind.Binary(op, left, right) =>
-      out.append("(")
-      printExpr(out, left)
-      out.append(" ")
-      out.append(ops.symbol(op))
-      out.append(" ")
-      printExpr(out, right)
-      out.append(")")
-    case tree.ExprKind.Call(callee, arguments) =>
-      printExpr(out, callee)
-      out.append("(")
-      printArguments(out, arguments)
-      out.append(")")
-    case tree.ExprKind.Nested(block) => printBlock(out, block)
-    case tree.ExprKind.Return(value) =>
-      out.append("return")
-      printReturnValue(out, value)
 
 private def printBlock(out: StringBuilder, block: tree.Block): Unit =
   out.append("{ ")

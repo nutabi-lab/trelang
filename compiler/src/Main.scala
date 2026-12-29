@@ -24,6 +24,9 @@ import java.nio.file.{Files, Path}
   catch
     case e: errors.CompileError => stop(formatError(shownPath, e), 1)
 
+def formatError(path: String, e: errors.CompileError): String =
+  path + ":" + e.pos.line + ":" + e.pos.column + ": error: " + e.getMessage
+
 private def usage(): Nothing = stop("usage: trec [--dump-ast | --dump-ir] FILE.tre", 2)
 
 // ISO-8859-1 maps every byte to one character, so positions count bytes.
@@ -33,9 +36,6 @@ private def readSource(path: String): String =
 
 // The path with one character per byte, like the source. Only for output, not for opening files.
 private def bytePath(path: String): String = String(path.getBytes(UTF_8), ISO_8859_1)
-
-def formatError(path: String, e: errors.CompileError): String =
-  path + ":" + e.pos.line + ":" + e.pos.column + ": error: " + e.getMessage
 
 // message has one character per byte. println would damage it in some locales.
 private def stop(message: String, code: Int): Nothing =

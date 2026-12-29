@@ -2,6 +2,11 @@ package checker
 
 import scala.collection.mutable.{ArrayBuffer, LinkedHashMap}
 
+// Checks names, types and argument counts, and builds the typed tree.
+// file is only for the error about a missing main, which has no better position.
+def check(program: tree.Program, file: Int): typed.TypedProgram =
+  Checker(program, file).checkProgram()
+
 // params maps each parameter's name to its index in paramTypes.
 private case class Signature(
   params: LinkedHashMap[String, Int],
@@ -13,11 +18,6 @@ private case class Signature(
 private enum Binding:
   case Local(index: Int)
   case Function(index: Int)
-
-// Checks names, types and argument counts, and builds the typed tree.
-// file is only for the error about a missing main, which has no better position.
-def check(program: tree.Program, file: Int): typed.TypedProgram =
-  Checker(program, file).checkProgram()
 
 private class Checker(program: tree.Program, file: Int):
   val functionIndexes = LinkedHashMap[String, Int]()
