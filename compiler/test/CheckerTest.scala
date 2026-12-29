@@ -119,6 +119,19 @@ class CheckerTest extends munit.FunSuite:
     // 2 to the power of 64 wraps round to 0.
     assertError(withMain("18446744073709551616", ""), 2, 8)
 
+  test("negative literals down to the smallest int"):
+    assertEquals(shown(mainValue("-1")), "-1")
+    assertEquals(shown(mainValue("-0")), "0")
+    assertEquals(shown(mainValue("-007")), "-7")
+    assertEquals(shown(mainValue("-9223372036854775807")), "-9223372036854775807")
+    assertEquals(shown(mainValue("-9223372036854775808")), "-9223372036854775808")
+
+  test("smaller literals are errors"):
+    assertError(withMain("-9223372036854775809", ""), 2, 8)
+    assertError(withMain("-9223372036854775810", ""), 2, 8)
+    assertError(withMain("-18446744073709551616", ""), 2, 8)
+    assertError(withMain("-99999999999999999999999999", ""), 2, 8)
+
   // Declarations
 
   test("two functions with the same name"):

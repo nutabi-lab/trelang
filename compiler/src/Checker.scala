@@ -26,13 +26,17 @@ private def typeId(typeName: tree.TypeName): Int = typeName.name match
   case _ => failName(typeName.pos, "undefined type", typeName.name)
 
 private def parseInt(pos: errors.Pos, text: String): Long =
+  val start = if text(0) == '-' then 1 else 0
+  val failMessage = if start == 0 then "number too large" else "number too small"
   var value = 0L
-  for char <- text do
-    val digit = char - '0'
+  for idx <- start until text.length() do
+    val digit = text(idx) - '0'
     // Checked before the multiplication, which could overflow.
-    if value > (Long.MaxValue - digit) / 10 then failName(pos, "number too large", text)
-    value = value * 10 + digit
-  value
+    if value < (Long.MinValue + digit) / 10 then failName(pos, failMessage, text)
+    value = value * 10 - digit
+  if start == 1 then value
+  else if value == Long.MinValue then failName(pos, failMessage, text)
+  else -value
 
 private class Checker(program: tree.Program, file: Int):
   val functionIndexes = LinkedHashMap[String, Int]()
@@ -133,7 +137,6 @@ private class Checker(program: tree.Program, file: Int):
     checked
 
   def checkIntLiteral(pos: errors.Pos, text: String): typed.TypedExpr =
-    if text.charAt(0) == '-' then notYet(pos)
     typed.TypedExpr(pos, typed.intType, typed.TypedExprKind.IntLiteral(parseInt(pos, text)))
 
   def checkName(pos: errors.Pos, name: String): typed.TypedExpr = lookup(pos, name) match
