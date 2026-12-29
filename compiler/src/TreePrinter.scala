@@ -35,18 +35,18 @@ def printExpr(out: StringBuilder, expr: tree.Expr): Unit =
     case tree.ExprKind.Name(name) => out.append(name)
     case tree.ExprKind.Negate(operand) =>
       out.append("(-")
-      printExpr(out, operand)
+      printOperand(out, operand)
       out.append(")")
     case tree.ExprKind.Binary(op, left, right) =>
       out.append("(")
-      printExpr(out, left)
+      printOperand(out, left)
       out.append(" ")
       out.append(ops.symbol(op))
       out.append(" ")
-      printExpr(out, right)
+      printOperand(out, right)
       out.append(")")
     case tree.ExprKind.Call(callee, arguments) =>
-      printExpr(out, callee)
+      printOperand(out, callee)
       out.append("(")
       printArguments(out, arguments)
       out.append(")")
@@ -120,6 +120,15 @@ private def printReturnValue(out: StringBuilder, value: Option[tree.Expr]): Unit
       out.append(" ")
       printExpr(out, expr)
     case None =>
+
+// A return takes everything after it, so as an operand it needs parentheses.
+private def printOperand(out: StringBuilder, expr: tree.Expr): Unit =
+  expr.kind match
+    case tree.ExprKind.Return(_) =>
+      out.append("(")
+      printExpr(out, expr)
+      out.append(")")
+    case _ => printExpr(out, expr)
 
 private def printArguments(out: StringBuilder, arguments: ArrayBuffer[tree.Expr]): Unit =
   var i = 0

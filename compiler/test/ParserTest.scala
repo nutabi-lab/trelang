@@ -141,6 +141,7 @@ class ParserTest extends munit.FunSuite:
     assertEquals(errorInFunction("- 1"), (2, 1))
     assertEquals(errorInFunction("- a"), (2, 1))
     assertEquals(errorInFunction("-\na"), (2, 1))
+    assertEquals(errorInFunction("-\n a"), (2, 1))
     assertEquals(errorInFunction("a; - 1"), (2, 4))
     assertEquals(errorInFunction("{ - 1 }"), (2, 3))
 
@@ -176,7 +177,10 @@ class ParserTest extends munit.FunSuite:
     assertEquals(errorInFunction("{ (1) }\n+ 2"), (3, 1))
 
   test("return is an expression, and takes everything after it"):
-    assertEquals(statements("1 + return 2 + 3"), List("(1 + return (2 + 3))"))
+    assertEquals(statements("1 + return 2 + 3"), List("(1 + (return (2 + 3)))"))
+    assertEquals(statements("(return 1) + 2"), List("((return 1) + 2)"))
+    assertEquals(statements("(return f)(1)"), List("(return f)(1)"))
+    assertEquals(statements("-return 1"), List("(-(return 1))"))
     assertEquals(statements("return return 1"), List("return return 1"))
     assertEquals(statements("return { 1 }"), List("return { 1 }"))
 
@@ -421,6 +425,7 @@ class ParserTest extends munit.FunSuite:
 
   test("messages name everything that fits"):
     assertEquals(errorMessage("fn f() -> int {\n  return 1\n"), "expected a statement or }")
+    assertEquals(errorMessage("fn f() { return"), "expected ;, }, or newline")
     assertEquals(errorMessage("fn f() int { }"), "expected -> or {")
     assertEquals(errorMessage(inFunction("let x 1")), "expected : or =")
     assertEquals(errorMessage(inFunction("let x: int 1")), "expected =")

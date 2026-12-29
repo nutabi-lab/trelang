@@ -214,7 +214,8 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
     at(lexer.TokenKind.RightBrace) ||
     at(lexer.TokenKind.RightParen) ||
     at(lexer.TokenKind.Comma) ||
-    at(lexer.TokenKind.Semicolon)
+    at(lexer.TokenKind.Semicolon) ||
+    at(lexer.TokenKind.Eof)
 
   def skipSemicolons(): Unit =
     while at(lexer.TokenKind.Semicolon) do advance()
