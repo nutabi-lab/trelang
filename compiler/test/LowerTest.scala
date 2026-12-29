@@ -288,6 +288,174 @@ class LowerTest extends munit.FunSuite:
       return t0
     """)
 
+  // bool and if
+
+  test("bool literals, ! and comparisons"):
+    assertFunction("fn f(a: int) -> bool { let b = !true; a < 1 }", """
+      t2: bool = true
+      t3: bool = !t2
+      t1: bool = t3
+      t4: int = 1
+      t5: bool = t0 < t4
+      return t5
+    """)
+    assertFunction("fn f() -> bool { false }", """
+      t0: bool = false
+      return t0
+    """)
+
+  // The labels of an if are its body, its else and what follows, in this order.
+  test("both branches of an if copy into one temporary"):
+    assertFunction("fn f(c: bool) -> int { if c { 1 } else { 2 } }", """
+      branch t0, b1, b2
+      b1:
+      t2: int = 1
+      t1: int = t2
+      jump b3
+      b2:
+      t3: int = 2
+      t1: int = t3
+      jump b3
+      b3:
+      return t1
+    """)
+
+  test("a missing else gives a unit"):
+    assertFunction("fn f(c: bool) { if c { print_int(1) } }", """
+      branch t0, b1, b2
+      b1:
+      t2: int = 1
+      print_int(t2)
+      t3: unit = ()
+      t1: unit = t3
+      jump b3
+      b2:
+      t4: unit = ()
+      t1: unit = t4
+      jump b3
+      b3:
+      return t1
+    """)
+
+  test("a branch that returns does not jump"):
+    assertFunction("fn f(c: bool) -> int { if c { return 1 } else { 2 } }", """
+      branch t0, b1, b2
+      b1:
+      t2: int = 1
+      return t2
+      b2:
+      t3: int = 2
+      t1: int = t3
+      jump b3
+      b3:
+      return t1
+    """)
+
+  test("nothing follows an if whose branches both return"):
+    assertFunction("fn f(c: bool) -> int { if c { return 1 } else { return 2 }; print_int(3); 4 }", """
+      branch t0, b1, b2
+      b1:
+      t2: int = 1
+      return t2
+      b2:
+      t3: int = 2
+      return t3
+    """)
+
+  test("nothing of an if after a return is kept"):
+    assertFunction("fn f(c: bool) -> int { return 1; if c { 2 } else { 3 } }", """
+      t1: int = 1
+      return t1
+    """)
+
+  // The outer if takes labels 1 to 3 before its else is lowered.
+  test("an if in an else"):
+    assertFunction("fn f(c: bool, d: bool) -> int { if c { 1 } else if d { 2 } else { 3 } }", """
+      branch t0, b1, b2
+      b1:
+      t3: int = 1
+      t2: int = t3
+      jump b3
+      b2:
+      branch t1, b4, b5
+      b4:
+      t5: int = 2
+      t4: int = t5
+      jump b6
+      b5:
+      t6: int = 3
+      t4: int = t6
+      jump b6
+      b6:
+      t2: int = t4
+      jump b3
+      b3:
+      return t2
+    """)
+
+  // The labels are the right side and what follows.
+  test("&& skips its right side if the left one is false"):
+    assertFunction("fn f(a: bool, b: bool) -> bool { a && b }", """
+      t2: bool = t0
+      branch t0, b1, b2
+      b1:
+      t2: bool = t1
+      jump b2
+      b2:
+      return t2
+    """)
+
+  test("|| skips its right side if the left one is true"):
+    assertFunction("fn f(a: bool, b: bool) -> bool { a || b }", """
+      t2: bool = t0
+      branch t0, b2, b1
+      b1:
+      t2: bool = t1
+      jump b2
+      b2:
+      return t2
+    """)
+
+  test("a return on the right of && leaves the way around it"):
+    assertFunction("fn f(a: bool) -> int { let _ = a && return 1; 2 }", """
+      t1: bool = t0
+      branch t0, b1, b2
+      b1:
+      t2: int = 1
+      return t2
+      b2:
+      t3: int = 2
+      return t3
+    """)
+
+  test("an operand is evaluated before an if on its right"):
+    assertFunction("fn f(c: bool) -> int { one() + if c { 1 } else { 2 } }", """
+      t1: int = one()
+      branch t0, b1, b2
+      b1:
+      t3: int = 1
+      t2: int = t3
+      jump b3
+      b2:
+      t4: int = 2
+      t2: int = t4
+      jump b3
+      b3:
+      t5: int = t1 + t2
+      return t5
+    """)
+
+  test("copies out of branches are at the if, those of && and || at the operator"):
+    val program = lowerSource("fn main() -> int {\nlet x = true && false\nif x { 1 } else { 2 }\n}")
+    val blocks = program.functions(0).blocks
+    def places(block: Int): List[(Int, Int)] = blocks(block).instructions.map(i => place(i.pos)).toList
+    // true and the copy of it; false and the copy of it; x; then each branch.
+    assertEquals(places(0), List((2, 9), (2, 14)))
+    assertEquals(places(1), List((2, 17), (2, 14)))
+    assertEquals(places(2), List((2, 1)))
+    assertEquals(places(3), List((3, 8), (3, 1)))
+    assertEquals(places(4), List((3, 19), (3, 1)))
+
   test("assignments are at their statement"):
     val program = lowerSource("fn main() -> int {\nvar x = 1\nx += 2\nx\n}")
     val instructions = program.functions(0).blocks(0).instructions
