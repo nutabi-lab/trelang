@@ -27,10 +27,16 @@ class CheckerTest extends munit.FunSuite:
   // Locals print as $index and functions as #index. A block always shows its value.
   def shown(expr: typed.TypedExpr): String = expr.kind match
     case typed.TypedExprKind.IntLiteral(value) => value.toString
+    case typed.TypedExprKind.BoolLiteral(value) => value.toString
     case typed.TypedExprKind.Unit => "()"
     case typed.TypedExprKind.Local(index) => "$" + index
     case typed.TypedExprKind.Binary(op, left, right) =>
       "(" + shown(left) + " " + ops.symbol(op) + " " + shown(right) + ")"
+    case typed.TypedExprKind.Not(operand) => "(!" + shown(operand) + ")"
+    case typed.TypedExprKind.And(left, right) => "(" + shown(left) + " && " + shown(right) + ")"
+    case typed.TypedExprKind.Or(left, right) => "(" + shown(left) + " || " + shown(right) + ")"
+    case typed.TypedExprKind.If(condition, body, otherwise) =>
+      "if " + shown(condition) + " " + shown(body) + " else " + shown(otherwise)
     case typed.TypedExprKind.Call(function, arguments) =>
       "#" + function + arguments.map(shown).mkString("(", ", ", ")")
     case typed.TypedExprKind.PrintInt(value) => "print_int(" + shown(value) + ")"
@@ -411,6 +417,150 @@ class CheckerTest extends munit.FunSuite:
   test("operators and calls keep their type when a part is never"):
     assertEquals(mainValue("1 + return 2").typeId, typed.intType)
     assertEquals(mainValue("one(return 1)", "fn one(a: int) -> int { a }").typeId, typed.intType)
+
+  // bool
+
+  // The value of a variable declared without a type.
+  def variableValue(expr: String): typed.TypedExpr =
+    val f = checkSource(inFunction("let x = " + expr)).functions(0)
+    f.body.kind match
+      case typed.TypedExprKind.Block(statements, _) =>
+        statements(0).kind match
+          case typed.TypedStmtKind.Assign(_, _, value) => value
+          case _ => fail("not an Assign")
+      case _ => fail("the body is not a Block")
+
+  test("bool literals, variables, parameters and results"):
+    assertEquals(shown(variableValue("true")), "true")
+    assertEquals(variableValue("false").typeId, typed.boolType)
+    val f = checkSource(beforeMain("fn g(b: bool) -> bool { var c: bool = b; c = false; c }")).functions(0)
+    assertEquals(shownBody(f), "{ $1 = $0; $1 = false; $1 }")
+    assertEquals(f.returnType, typed.boolType)
+
+  test("a bool is not an int"):
+    assertBodyError("let x: int = true", 2, 14, "expected int, got bool")
+    assertBodyError("let x: bool = 1", 2, 15, "expected bool, got int")
+    assertBodyError("let x = true + 1", 2, 9, "expected int, got bool")
+    assertBodyError("var x = true; x += 1", 2, 15, "expected int, got bool")
+    assertBodyError("print_int(a == 1)", 2, 13, "expected int, got bool")
+    assertBodyError("let x = -true", 2, 10, "expected int, got bool")
+    assertError(beforeMain("fn g() -> bool { return 1 }"), 1, 25, "expected bool, got int")
+
+  test("every comparison of ints is a bool"):
+    for op <- List("==", "!=", "<", "<=", ">", ">=") do
+      val value = variableValue("a " + op + " 2")
+      assertEquals(shown(value), "($0 " + op + " 2)")
+      assertEquals(value.typeId, typed.boolType)
+      assertEquals(place(value.pos), (2, 11))
+
+  test("== and != also take two bools"):
+    assertEquals(shown(variableValue("true == (a < 1)")), "(true == ($0 < 1))")
+    assertEquals(variableValue("true != false").typeId, typed.boolType)
+    assertEquals(shown(variableValue("{ true } == true")), "({ true } == true)")
+    assertBodyError("let x = true == 1", 2, 17, "expected bool, got int")
+    assertBodyError("let x = 1 == true", 2, 14, "expected int, got bool")
+
+  test("== does not take units"):
+    assertBodyError("let x = () == ()", 2, 12, "unit")
+    assertBodyError("let x = { } != ()", 2, 13, "unit")
+
+  test("== takes its type from the first side that is not never"):
+    assertEquals(variableValue("(return) == true").typeId, typed.boolType)
+    assertEquals(variableValue("(return) == 1").typeId, typed.boolType)
+    assertEquals(variableValue("1 == return").typeId, typed.boolType)
+    assertEquals(variableValue("(return) == return").typeId, typed.boolType)
+    assertBodyError("let x = (return) == ()", 2, 18, "unit")
+
+  test("< and the like only take ints"):
+    for op <- List("<", "<=", ">", ">=") do
+      assertBodyError("let x = true " + op + " false", 2, 9, "expected int, got bool")
+      assertBodyError("let x = 1 " + op + " false", 2, 12 + op.length, "expected int, got bool")
+
+  test("!, && and || take bools"):
+    assertEquals(shown(variableValue("!true && a == 1 || false")), "(((!true) && ($0 == 1)) || false)")
+    assertEquals(variableValue("!true").typeId, typed.boolType)
+    assertEquals(variableValue("true && false").typeId, typed.boolType)
+    assertEquals(variableValue("true || false").typeId, typed.boolType)
+    assertBodyError("let x = !1", 2, 10, "expected bool, got int")
+    assertBodyError("let x = 1 && true", 2, 9, "expected bool, got int")
+    assertBodyError("let x = true && 1", 2, 17, "expected bool, got int")
+    assertBodyError("let x = 1 || true", 2, 9, "expected bool, got int")
+    assertBodyError("let x = true || 1", 2, 17, "expected bool, got int")
+
+  test("&& and || are bools even if their right side is never"):
+    assertEquals(variableValue("true && return").typeId, typed.boolType)
+    assertEquals(checkedBody("let _ = a == 1 || return"), "{ (($0 == 1) || return ()); () }")
+    assertBodyError("a == 1 && return; ()", 2, 8, "let _")
+    assertError(beforeMain("fn g(c: bool) -> int { c && return 1 }"), 1, 26, "expected int, got bool")
+
+  // if
+
+  test("an if with an else has the type of its branches"):
+    val value = variableValue("if a < 1 { 2 } else { 3 }")
+    assertEquals(shown(value), "if ($0 < 1) { 2 } else { 3 }")
+    assertEquals(value.typeId, typed.intType)
+    assertEquals(place(value.pos), (2, 9))
+    assertEquals(variableValue("if true { true } else { false }").typeId, typed.boolType)
+    assertEquals(variableValue("if true { } else { }").typeId, typed.unitType)
+
+  test("an if without an else is a unit"):
+    assertEquals(checkedBody("if a == 1 { print_int(a) }"), "{ if ($0 == 1) { print_int($0) } else () }")
+    assertEquals(variableValue("if true { }").typeId, typed.unitType)
+    assertBodyError("if true { 1 }", 2, 11, "expected unit, got int")
+
+  test("a missing else has the position of the if"):
+    variableValue("if true { }").kind match
+      case typed.TypedExprKind.If(_, _, otherwise) => assertEquals(place(otherwise.pos), (2, 9))
+      case _ => fail("expected an If")
+
+  test("else if"):
+    assertEquals(shown(variableValue("if true { 1 } else if false { 2 } else { 3 }")),
+      "if true { 1 } else if false { 2 } else { 3 }")
+    assertBodyError("let x = if true { 1 } else if false { 2 }", 2, 28, "expected int, got unit")
+
+  test("a condition is a bool"):
+    assertBodyError("if a { }", 2, 4, "expected bool, got int")
+    assertBodyError("if () { }", 2, 4, "expected bool, got unit")
+    assertEquals(checkedBody("if (return) { }"), "{ if return () { () } else () }")
+
+  test("an expected type goes into both branches"):
+    assertBodyError("let x: int = if true { true } else { 1 }", 2, 24, "expected int, got bool")
+    assertBodyError("let x: int = if true { 1 } else { true }", 2, 35, "expected int, got bool")
+    assertBodyError("let x: int = if true { 1 } else { }", 2, 33, "expected int, got unit")
+    assertBodyError("let x: int = if true { } else { 1 }", 2, 22, "expected int, got unit")
+    assertBodyError("let x: int = { if true { 1 } else { { () } } }", 2, 39, "expected int, got unit")
+    assertError(beforeMain("fn g() -> int { if true { 1 } else { () } }"), 1, 38, "expected int, got unit")
+
+  test("without an expected type, the first branch decides"):
+    assertBodyError("let x = if true { 1 } else { true }", 2, 30, "expected int, got bool")
+    assertBodyError("let x = if true { true } else { 1 }", 2, 33, "expected bool, got int")
+
+  test("if a value is expected, a missing else is reported at the if"):
+    assertBodyError("let x: int = if true { 1 }", 2, 14, "expected int, got unit")
+    assertError(beforeMain("fn g(c: bool) -> int { if c { return 1 } }"), 1, 24, "expected int, got unit")
+    assertBodyError("let x = 1 + if true { 2 }", 2, 13, "expected int, got unit")
+
+  test("a never branch takes the type of the other one"):
+    assertEquals(variableValue("if true { return } else { 1 }").typeId, typed.intType)
+    assertEquals(variableValue("if true { 1 } else { return }").typeId, typed.intType)
+    assertEquals(shownBody(checkSource(beforeMain("fn g(c: bool) -> int { if c { return 1 }; 2 }")).functions(0)),
+      "{ if $0 { return 1 } else (); 2 }")
+
+  test("an if is never only if both branches are"):
+    val both = "fn g(c: bool) -> int { if c { return 1 } else { return 2 } }"
+    assertEquals(checkSource(beforeMain(both)).functions(0).body.typeId, typed.neverType)
+    assertEquals(checkedBody("if true { return } else { return }; 1"),
+      "{ if true { return () } else { return () }; 1 }")
+    assertBodyError("let x = if true { return } else { return }", 2, 9)
+    assertBodyError("if true { return }; 1", 2, 21, "expected unit, got int")
+
+  test("only a unit or never if may stand alone"):
+    assertBodyError("if true { 1 } else { 2 }; ()", 2, 1, "let _")
+
+  test("variables of a branch end with it"):
+    assertBodyError("if true { let x = 1 } else { print_int(x) }", 2, 40, "x")
+    assertEquals(checkedBody("if true { let x = 1 } else { let x = 2 }"),
+      "{ if true { $1 = 1; () } else { $2 = 2; () } }")
 
   // Return types
 

@@ -1,0 +1,4 @@
+// expect-error: 3:8 expected bool, got int
+fn main() -> int {
+    if 1 { 1 } else { 2 }
+}

@@ -5,12 +5,16 @@ import scala.collection.mutable.ArrayBuffer
 enum TokenKind:
   case Eof
   case Fn, Return, Let, Var
+  case If, Else, True, False
   case LeftParen, RightParen
   case LeftBrace, RightBrace
   case Comma, Colon, Semicolon, Arrow
   case Plus, Minus, Star, Slash, Percent
   case LeftShift, RightShift
   case Ampersand, Caret, Pipe
+  case EqualEqual, BangEqual
+  case Less, LessEqual, Greater, GreaterEqual
+  case Bang, AmpersandAmpersand, PipePipe
   case Equal
   case PlusEqual, MinusEqual, StarEqual, SlashEqual, PercentEqual
   case LeftShiftEqual, RightShiftEqual
@@ -74,14 +78,7 @@ private class Lexer(source: String, file: Int):
     val start = idx
     val pos = position()
     while !atEnd() && (isDigit(current()) || isLetter(current())) do idx += 1
-    val kind = source.substring(start, idx) match
-      case "fn" => TokenKind.Fn
-      case "return" => TokenKind.Return
-      case "let" => TokenKind.Let
-      case "var" => TokenKind.Var
-      case "_" => TokenKind.Underscore
-      case _ => TokenKind.Name
-    addToken(kind, start, pos)
+    addToken(wordKind(source.substring(start, idx)), start, pos)
 
   def readSymbol(): Unit =
     val start = idx
@@ -89,27 +86,28 @@ private class Lexer(source: String, file: Int):
     val c = current()
     idx += 1
     val kind = c match
-      case '=' => TokenKind.Equal
+      case '=' => withEqual(TokenKind.Equal, TokenKind.EqualEqual)
+      case '!' => withEqual(TokenKind.Bang, TokenKind.BangEqual)
       case '+' => withEqual(TokenKind.Plus, TokenKind.PlusEqual)
       case '-' =>
-        if at('>') then
-          idx += 1
-          TokenKind.Arrow
+        if take('>') then TokenKind.Arrow
         else withEqual(TokenKind.Minus, TokenKind.MinusEqual)
       case '*' => withEqual(TokenKind.Star, TokenKind.StarEqual)
       case '/' => withEqual(TokenKind.Slash, TokenKind.SlashEqual)
       case '%' => withEqual(TokenKind.Percent, TokenKind.PercentEqual)
       case '<' =>
-        if !at('<') then errors.fail(pos, "expected < after <")
-        idx += 1
-        withEqual(TokenKind.LeftShift, TokenKind.LeftShiftEqual)
+        if take('<') then withEqual(TokenKind.LeftShift, TokenKind.LeftShiftEqual)
+        else withEqual(TokenKind.Less, TokenKind.LessEqual)
       case '>' =>
-        if !at('>') then errors.fail(pos, "expected > after >")
-        idx += 1
-        withEqual(TokenKind.RightShift, TokenKind.RightShiftEqual)
-      case '&' => withEqual(TokenKind.Ampersand, TokenKind.AmpersandEqual)
+        if take('>') then withEqual(TokenKind.RightShift, TokenKind.RightShiftEqual)
+        else withEqual(TokenKind.Greater, TokenKind.GreaterEqual)
+      case '&' =>
+        if take('&') then TokenKind.AmpersandAmpersand
+        else withEqual(TokenKind.Ampersand, TokenKind.AmpersandEqual)
       case '^' => withEqual(TokenKind.Caret, TokenKind.CaretEqual)
-      case '|' => withEqual(TokenKind.Pipe, TokenKind.PipeEqual)
+      case '|' =>
+        if take('|') then TokenKind.PipePipe
+        else withEqual(TokenKind.Pipe, TokenKind.PipeEqual)
       case '(' => TokenKind.LeftParen
       case ')' => TokenKind.RightParen
       case '{' => TokenKind.LeftBrace
@@ -121,11 +119,15 @@ private class Lexer(source: String, file: Int):
     addToken(kind, start, pos)
 
   // Picks the kind of an operator that may have an = directly after it, and takes the =.
-  def withEqual(plain: TokenKind, assigning: TokenKind): TokenKind =
-    if at('=') then
-      idx += 1
-      assigning
+  def withEqual(plain: TokenKind, withIt: TokenKind): TokenKind =
+    if take('=') then withIt
     else plain
+
+  // Takes the next character if it is c.
+  def take(c: Char): Boolean =
+    val found = !atEnd() && current() == c
+    if found then idx += 1
+    found
 
   def addToken(kind: TokenKind, start: Int, pos: errors.Pos): Unit =
     val text = source.substring(start, idx)
@@ -133,10 +135,21 @@ private class Lexer(source: String, file: Int):
     newlineSeen = false
 
   def atEnd(): Boolean = idx >= sourceLength
-  def at(c: Char): Boolean = !atEnd() && current() == c
   def current(): Char = source.charAt(idx)
   def peek(): Char = if idx + 1 < sourceLength then source.charAt(idx + 1) else '\u0000'
   def position(): errors.Pos = errors.Pos(file, line, idx - lineStart + 1)
+
+private def wordKind(word: String): TokenKind = word match
+  case "fn" => TokenKind.Fn
+  case "return" => TokenKind.Return
+  case "let" => TokenKind.Let
+  case "var" => TokenKind.Var
+  case "if" => TokenKind.If
+  case "else" => TokenKind.Else
+  case "true" => TokenKind.True
+  case "false" => TokenKind.False
+  case "_" => TokenKind.Underscore
+  case _ => TokenKind.Name
 
 private def isWhitespace(c: Char): Boolean = c == ' ' || c == '\r' || c == '\t'
 private def isLetter(c: Char): Boolean =

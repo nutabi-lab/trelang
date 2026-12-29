@@ -48,7 +48,7 @@ The lexer only records on each token whether a newline came before it. The parse
 2. After an infix operator, `=`, `=>` or `,`, a newline is ignored.
 3. Entering `{` turns newlines back on; leaving it restores the previous setting.
 4. Parameters and arguments are separated by commas, with none after the last. Struct fields, variants and match arms are separated by a comma or a newline.
-5. An opening `{` is on the same line as its `fn`, `if`, `while`, `for` or `match`. `else` may start the line after `}`. `else if` is allowed.
+5. An opening `{` is on the same line as its `fn`, `if`, `else`, `while`, `for` or `match`. `else` may start the line after `}`. `else if` is allowed, also with a newline between the two.
 6. `;` means exactly what a newline between statements means. Extra ones are allowed, like empty lines.
 7. A statement may not start with `-` followed by a space.
 8. The value of `return` starts on the same line. There is none before a newline, `}`, `)`, `,` or `;`.
@@ -63,6 +63,7 @@ The lexer only records on each token whether a newline came before it. The parse
 - Overflow and division by zero panic, as do the smallest value `/` or `%` -1, and shifts by a negative amount or by the width or more. `<<` discards the high bits; `>>` on `int` keeps the sign. `wrapping_add` and `wrapping_mul` are functions.
 - `'a'` is an ASCII-only `u8`. Escapes: `\n \t \r \\ \" \' \0`.
 - `never` is the type of `return`, `break`, `continue`, `panic(...)`, `exit(code)` and `while true` without `break`. Joined with `T` it gives `T`. A block containing a `never` statement is `never`, and its last expression may have any type. Declarations and assignments are `unit`, and operators and calls keep their own type, even when a part of them is `never`. Functions may declare `-> never`. It cannot be a type argument.
+- `if` with an `else` takes the type of the branch that is not `never`. The condition is a `bool`; no other type stands in for one.
 - `==` works on integers, `bool`, `str` by content, pointers by address, and enums where no variant has a payload. Everything else is an error.
 - Shadowing is allowed in an inner scope, not in the same one.
 

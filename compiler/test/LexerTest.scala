@@ -55,6 +55,36 @@ class LexerTest extends munit.FunSuite:
       List("a", "-", "1", "*", "b", "/", "c", "%", "d", "<<", "e", ">>", "f",
         "&", "g", "^", "h", "|", "i", ""))
 
+  test("comparisons and logical operators"):
+    val source = "== != < <= > >= ! && ||"
+    assertEquals(
+      kinds(source),
+      List(
+        lexer.TokenKind.EqualEqual, lexer.TokenKind.BangEqual,
+        lexer.TokenKind.Less, lexer.TokenKind.LessEqual,
+        lexer.TokenKind.Greater, lexer.TokenKind.GreaterEqual,
+        lexer.TokenKind.Bang, lexer.TokenKind.AmpersandAmpersand, lexer.TokenKind.PipePipe,
+        lexer.TokenKind.Eof
+      )
+    )
+    assertEquals(texts(source), List("==", "!=", "<", "<=", ">", ">=", "!", "&&", "||", ""))
+
+  test("the longest symbol wins"):
+    assertEquals(texts("a<<=b<<c<=d<e"), List("a", "<<=", "b", "<<", "c", "<=", "d", "<", "e", ""))
+    assertEquals(texts("a>>=b>>c>=d>e"), List("a", ">>=", "b", ">>", "c", ">=", "d", ">", "e", ""))
+    assertEquals(texts("a===b!==c"), List("a", "==", "=", "b", "!=", "=", "c", ""))
+    assertEquals(texts("a&&&b|||c"), List("a", "&&", "&", "b", "||", "|", "c", ""))
+    assertEquals(texts("a<<<b>>>c"), List("a", "<<", "<", "b", ">>", ">", "c", ""))
+    assertEquals(texts("a&&=b"), List("a", "&&", "=", "b", ""))
+    assertEquals(texts("a<-1>-1!!b"), List("a", "<", "-", "1", ">", "-", "1", "!", "!", "b", ""))
+
+  test("a space splits a symbol"):
+    assertEquals(texts("< < = & & ! = | |"), List("<", "<", "=", "&", "&", "!", "=", "|", "|", ""))
+
+  test("any symbol can end the file"):
+    for symbol <- List("=", "==", "!", "!=", "<", "<=", "<<", ">", ">=", ">>", "&", "&&", "|", "||") do
+      assertEquals(texts("a " + symbol), List("a", symbol, ""))
+
   test("assignment operators"):
     val source = "= += -= *= /= %= <<= >>= &= ^= |="
     assertEquals(
@@ -107,10 +137,12 @@ class LexerTest extends munit.FunSuite:
 
   test("keywords"):
     assertEquals(
-      kinds("fn return let var"),
+      kinds("fn return let var if else true false"),
       List(
         lexer.TokenKind.Fn, lexer.TokenKind.Return,
         lexer.TokenKind.Let, lexer.TokenKind.Var,
+        lexer.TokenKind.If, lexer.TokenKind.Else,
+        lexer.TokenKind.True, lexer.TokenKind.False,
         lexer.TokenKind.Eof
       )
     )
@@ -189,13 +221,3 @@ class LexerTest extends munit.FunSuite:
     assertEquals(errorMessage("$"), "unexpected character $")
     assertEquals(errorMessage("\u00c3\u00a9"), "unexpected byte 195")
     assertEquals(errorMessage("\u0000"), "unexpected byte 0")
-
-  test("half of a symbol is an error"):
-    assertEquals(errorAt("a < b"), errors.Pos(0, 1, 3))
-    assertEquals(errorAt("a > b"), errors.Pos(0, 1, 3))
-    assertEquals(errorAt("a <"), errors.Pos(0, 1, 3))
-    assertEquals(errorAt("a >"), errors.Pos(0, 1, 3))
-    assertEquals(errorAt("a < < b"), errors.Pos(0, 1, 3))
-    assertEquals(errorAt("a <<< b"), errors.Pos(0, 1, 5))
-    assertEquals(errorMessage("a < b"), "expected < after <")
-    assertEquals(errorMessage("a > b"), "expected > after >")

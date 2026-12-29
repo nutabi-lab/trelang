@@ -1,0 +1,13 @@
+// expect-exit: 2
+fn main() -> int {
+    let c = false
+    let x = (if c { 1 }
+    else { 2 })
+    if c {
+        1
+    }
+    // A comment does not matter.
+    else {
+        x
+    }
+}

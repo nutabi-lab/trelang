@@ -176,6 +176,56 @@ class CGenTest extends munit.FunSuite:
     val c = generated("fn main() -> int { print_int(7); 0 }")
     assert(linesOf(c).containsSlice(List("t0 = 7;", "rt_print_int(t0);", "t1 = 0;")), c)
 
+  test("bools are one byte, 0 or 1"):
+    assertGenerates("fn f(a: bool) -> bool { !a }\nfn main() -> int { let _ = f(true); 0 }", """
+      #include "tre_runtime.h"
+      uint8_t tre_f(uint8_t t0);
+      int64_t tre_main(void);
+      uint8_t tre_f(uint8_t t0) {
+          uint8_t t1;
+          t1 = !t0;
+          return t1;
+      }
+      int64_t tre_main(void) {
+          uint8_t t0;
+          uint8_t t1;
+          int64_t t2;
+          t0 = 1;
+          t1 = tre_f(t0);
+          t2 = 0;
+          return t2;
+      }
+    """)
+
+  test("comparisons need no checks"):
+    for op <- List("==", "!=", "<", "<=", ">", ">=") do
+      val c = generated("fn f(a: int, b: int) -> bool { a " + op + " b }\nfn main() -> int { 0 }")
+      assert(linesOf(c).containsSlice(List("uint8_t t2;", "t2 = t0 " + op + " t1;", "return t2;")), c)
+
+  // The first block has no label, because nothing jumps to it.
+  test("an if becomes labels and gotos"):
+    val c = generated("fn f(c: bool) -> int { if c { 1 } else { 2 } }\nfn main() -> int { 0 }")
+    val body = linesOf(c).dropWhile(_ != "int64_t t3;").drop(1).takeWhile(_ != "}")
+    assertEquals(body, linesOf("""
+          if (t0)
+              goto b1;
+          goto b2;
+      b1:
+          t2 = 1;
+          t1 = t2;
+          goto b3;
+      b2:
+          t3 = 2;
+          t1 = t3;
+          goto b3;
+      b3:
+          return t1;
+    """))
+
+  test("labels are at the start of the line"):
+    val c = generated("fn main() -> int { if true { 1 } else { 2 } }")
+    assert(c.contains("\nb1:\n    "), c)
+
   test("a panic names the file its position belongs to"):
     val source = "fn main() -> int { return 1 + 2 }"
     val program = lower.lower(checker.check(parser.parse(lexer.lex(source, 1)), 1))

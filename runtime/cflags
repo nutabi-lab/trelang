@@ -2,3 +2,4 @@
 -O1
 -g
 -fno-strict-aliasing
+-Wno-tautological-compare

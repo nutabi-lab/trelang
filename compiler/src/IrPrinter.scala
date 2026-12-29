@@ -21,8 +21,7 @@ private def printFunction(out: StringBuilder, program: ir.Program, function: ir.
   out.append("\n")
   var i = 0
   while i < function.blocks.length do
-    out.append("b")
-    out.append(i)
+    printLabel(out, function.blocks(i).label)
     out.append(":\n")
     printBlock(out, program, function, function.blocks(i))
     i += 1
@@ -63,6 +62,10 @@ private def printInstruction(
     case ir.InstructionKind.Copy(target, source) =>
       printTarget(out, function, target)
       printTemp(out, source)
+    case ir.InstructionKind.Not(target, operand) =>
+      printTarget(out, function, target)
+      out.append("!")
+      printTemp(out, operand)
     case ir.InstructionKind.Binary(target, op, left, right) =>
       printTarget(out, function, target)
       printTemp(out, left)
@@ -86,6 +89,16 @@ private def printTerminator(out: StringBuilder, terminator: ir.Terminator): Unit
     case ir.Terminator.Return(value) =>
       out.append("return ")
       printTemp(out, value)
+    case ir.Terminator.Jump(label) =>
+      out.append("jump ")
+      printLabel(out, label)
+    case ir.Terminator.Branch(condition, thenLabel, elseLabel) =>
+      out.append("branch ")
+      printTemp(out, condition)
+      out.append(", ")
+      printLabel(out, thenLabel)
+      out.append(", ")
+      printLabel(out, elseLabel)
 
 private def printTarget(out: StringBuilder, function: ir.Function, target: Int): Unit =
   printTypedTemp(out, function, target)
@@ -93,6 +106,7 @@ private def printTarget(out: StringBuilder, function: ir.Function, target: Int):
 
 private def printConst(out: StringBuilder, typeId: Int, value: Long): Unit =
   if typeId == typed.unitType then out.append("()")
+  else if typeId == typed.boolType then out.append(if value == 0 then "false" else "true")
   else out.append(value)
 
 private def printTypedTemp(out: StringBuilder, function: ir.Function, temp: Int): Unit =
@@ -106,6 +120,10 @@ private def printTemps(out: StringBuilder, temps: ArrayBuffer[Int]): Unit =
     if i > 0 then out.append(", ")
     printTemp(out, temps(i))
     i += 1
+
+private def printLabel(out: StringBuilder, label: Int): Unit =
+  out.append("b")
+  out.append(label)
 
 private def printTemp(out: StringBuilder, temp: Int): Unit =
   out.append("t")

@@ -2,7 +2,7 @@
 
 A small, statically typed, compiled programming language, built for fun. The goal is a compiler written in `tre` itself, and then using the language for real command-line tools.
 
-> **Status:** milestone 1 is done and milestone 2 has begun: the compiler builds programs made of functions, variables, blocks, and `int` with its arithmetic, shift and bit operators. Everything below may change.
+> **Status:** milestone 1 is done and milestone 2 has begun: the compiler builds programs made of functions, variables, blocks, `if`, `bool`, and `int` with all its operators. Everything below may change.
 
 ## A taste
 
@@ -25,17 +25,17 @@ Save it as `add.tre` and run it:
 echo $?    # 42
 ```
 
-`main` returns the exit code, from 0 to 255. Newer parts of the language are variables, blocks with values, and `print_int`, the only way to print so far:
+`main` returns the exit code, from 0 to 255. Newer parts of the language are variables, `if`, and `print_int`, the only way to print so far. Blocks and `if` have values, so the last expression of a function is its result:
 
 ```
+fn factorial(n: int) -> int {
+    if n < 2 { 1 } else { n * factorial(n - 1) }
+}
+
 fn main() -> int {
-    let side = 3
-    var area = {
-        let half = side * side / 2
-        half + 1
-    }
-    area += 1
-    print_int(area)    // 6
+    var total = 0
+    total += factorial(5)
+    print_int(total)    // 120
     0
 }
 ```

@@ -115,6 +115,8 @@ def run_test(path, compiler, work):
     )
     if clang.returncode != 0:
         raise Failure(f"clang rejected the generated C:\n{text(clang.stderr)}")
+    if clang.stderr:
+        raise Failure(f"clang warned about the generated C:\n{text(clang.stderr)}")
 
     result = run([str(program)])
     stderr = text(result.stderr)

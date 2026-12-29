@@ -209,14 +209,19 @@ private class Checker(program: tree.Program, file: Int):
   // expected is passed down into blocks, but the result may have another type.
   def checkExpr(expr: tree.Expr, expected: Int): typed.TypedExpr = expr.kind match
     case tree.ExprKind.IntLiteral(text) => checkIntLiteral(expr.pos, text)
+    case tree.ExprKind.BoolLiteral(value) => boolValue(expr.pos, value)
     case tree.ExprKind.Unit => unitValue(expr.pos)
     case tree.ExprKind.Name(name) => checkName(expr.pos, name)
     case tree.ExprKind.Negate(operand) =>
       checkBinary(expr.pos, ops.BinaryOp.Sub, tree.Expr(expr.pos, tree.ExprKind.IntLiteral("0")), operand)
-    case tree.ExprKind.Binary(op, left, right) =>
-      checkBinary(expr.pos, op, left, right)
+    case tree.ExprKind.Not(operand) => checkNot(expr.pos, operand)
+    case tree.ExprKind.Binary(op, left, right) => checkBinary(expr.pos, op, left, right)
+    case tree.ExprKind.And(left, right) => checkAnd(expr.pos, left, right)
+    case tree.ExprKind.Or(left, right) => checkOr(expr.pos, left, right)
     case tree.ExprKind.Call(callee, arguments) => checkCall(expr.pos, callee, arguments)
     case tree.ExprKind.Nested(block) => checkBlock(block, expected)
+    case tree.ExprKind.If(condition, body, otherwise) =>
+      checkIf(expr.pos, condition, body, otherwise, expected)
     case tree.ExprKind.Return(value) => checkReturn(expr.pos, value)
 
   def checkExprOfType(expr: tree.Expr, expected: Int): typed.TypedExpr =
@@ -237,10 +242,95 @@ private class Checker(program: tree.Program, file: Int):
       typed.TypedExpr(pos, locals(index).typeId, typed.TypedExprKind.Local(index))
     case Binding.Function(_) | Binding.PrintInt => failName(pos, "function is not a value", name)
 
+  // Operators
+
+  def checkNot(pos: errors.Pos, operand: tree.Expr): typed.TypedExpr =
+    val checked = checkExprOfType(operand, typed.boolType)
+    typed.TypedExpr(pos, typed.boolType, typed.TypedExprKind.Not(checked))
+
   def checkBinary(pos: errors.Pos, op: ops.BinaryOp, left: tree.Expr, right: tree.Expr): typed.TypedExpr =
+    op match
+      case ops.BinaryOp.Equal | ops.BinaryOp.NotEqual => checkEquality(pos, op, left, right)
+      case ops.BinaryOp.Less | ops.BinaryOp.LessEqual | ops.BinaryOp.Greater | ops.BinaryOp.GreaterEqual =>
+        checkIntOperands(pos, op, left, right, typed.boolType)
+      case _ => checkIntOperands(pos, op, left, right, typed.intType)
+
+  def checkIntOperands(
+    pos: errors.Pos,
+    op: ops.BinaryOp,
+    left: tree.Expr,
+    right: tree.Expr,
+    resultType: Int
+  ): typed.TypedExpr =
     val checkedLeft = checkExprOfType(left, typed.intType)
     val checkedRight = checkExprOfType(right, typed.intType)
-    typed.TypedExpr(pos, typed.intType, typed.TypedExprKind.Binary(op, checkedLeft, checkedRight))
+    typed.TypedExpr(pos, resultType, typed.TypedExprKind.Binary(op, checkedLeft, checkedRight))
+
+  // The first side that is not never decides the type of the operands.
+  def checkEquality(pos: errors.Pos, op: ops.BinaryOp, left: tree.Expr, right: tree.Expr): typed.TypedExpr =
+    val checkedLeft = checkExpr(left, noType)
+    val leftIsNever = checkedLeft.typeId == typed.neverType
+    val checkedRight = checkExprExpecting(right, if leftIsNever then noType else checkedLeft.typeId)
+    requireComparable(pos, if leftIsNever then checkedRight.typeId else checkedLeft.typeId)
+    typed.TypedExpr(pos, typed.boolType, typed.TypedExprKind.Binary(op, checkedLeft, checkedRight))
+
+  def requireComparable(pos: errors.Pos, operandType: Int): Unit =
+    if !fits(operandType, typed.intType) && operandType != typed.boolType then
+      failName(pos, "cannot compare values of type", typed.typeName(operandType))
+
+  def checkAnd(pos: errors.Pos, left: tree.Expr, right: tree.Expr): typed.TypedExpr =
+    val checkedLeft = checkExprOfType(left, typed.boolType)
+    val checkedRight = checkExprOfType(right, typed.boolType)
+    typed.TypedExpr(pos, typed.boolType, typed.TypedExprKind.And(checkedLeft, checkedRight))
+
+  def checkOr(pos: errors.Pos, left: tree.Expr, right: tree.Expr): typed.TypedExpr =
+    val checkedLeft = checkExprOfType(left, typed.boolType)
+    val checkedRight = checkExprOfType(right, typed.boolType)
+    typed.TypedExpr(pos, typed.boolType, typed.TypedExprKind.Or(checkedLeft, checkedRight))
+
+  // If
+
+  def checkIf(
+    pos: errors.Pos,
+    condition: tree.Expr,
+    body: tree.Block,
+    otherwise: Option[tree.Expr],
+    expected: Int
+  ): typed.TypedExpr =
+    val checkedCondition = checkExprOfType(condition, typed.boolType)
+    // As an expression, the body gets its own scope and has its type compared.
+    val branch = tree.Expr(body.pos, tree.ExprKind.Nested(body))
+    otherwise match
+      case Some(other) => checkIfElse(pos, checkedCondition, branch, other, expected)
+      case None => checkIfWithoutElse(pos, checkedCondition, branch, expected)
+
+  def checkIfWithoutElse(
+    pos: errors.Pos,
+    condition: typed.TypedExpr,
+    body: tree.Expr,
+    expected: Int
+  ): typed.TypedExpr =
+    if expected != noType then requireType(pos, typed.unitType, expected)
+    val checkedBody = checkExprOfType(body, typed.unitType)
+    val kind = typed.TypedExprKind.If(condition, checkedBody, unitValue(pos))
+    typed.TypedExpr(pos, typed.unitType, kind)
+
+  def checkIfElse(
+    pos: errors.Pos,
+    condition: typed.TypedExpr,
+    body: tree.Expr,
+    otherwise: tree.Expr,
+    expected: Int
+  ): typed.TypedExpr =
+    val first = checkExprExpecting(body, expected)
+    val firstIsNever = first.typeId == typed.neverType
+    // Without an expected type, the first branch decides it, unless it is never.
+    val otherExpected = if firstIsNever then expected else first.typeId
+    val second = checkExprExpecting(otherwise, otherExpected)
+    val ifType = if firstIsNever then second.typeId else first.typeId
+    typed.TypedExpr(pos, ifType, typed.TypedExprKind.If(condition, first, second))
+
+  // Calls
 
   def checkCall(pos: errors.Pos, callee: tree.Expr, arguments: ArrayBuffer[tree.Expr]): typed.TypedExpr =
     val name = calleeName(callee)
@@ -325,6 +415,9 @@ private class Checker(program: tree.Program, file: Int):
 
 private def isBuiltIn(name: String): Boolean = name == "print_int"
 
+private def boolValue(pos: errors.Pos, value: Boolean): typed.TypedExpr =
+  typed.TypedExpr(pos, typed.boolType, typed.TypedExprKind.BoolLiteral(value))
+
 private def unitValue(pos: errors.Pos): typed.TypedExpr =
   typed.TypedExpr(pos, typed.unitType, typed.TypedExprKind.Unit)
 
@@ -351,6 +444,7 @@ private def failName(pos: errors.Pos, message: String, name: String): Nothing =
 private def typeId(typeName: tree.TypeName): Int = typeName.name match
   case "int" => typed.intType
   case "unit" => typed.unitType
+  case "bool" => typed.boolType
   case _ => failName(typeName.pos, "undefined type", typeName.name)
 
 private def parseInt(pos: errors.Pos, text: String): Long =

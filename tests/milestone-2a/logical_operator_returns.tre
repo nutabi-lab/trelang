@@ -1,0 +1,7 @@
+// expect-exit: 5
+fn f(c: bool) -> int {
+    let _ = c || return 5
+    6
+}
+
+fn main() -> int { f(false) }

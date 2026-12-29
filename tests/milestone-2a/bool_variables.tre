@@ -1,0 +1,11 @@
+// expect-exit: 3
+fn flip(b: bool) -> bool { !b }
+
+fn main() -> int {
+    var done: bool = false
+    var count = 0
+    if !done { count += 1 }
+    done = flip(done)
+    if done { count += 2 }
+    count
+}

@@ -246,6 +246,92 @@ class ParserTest extends munit.FunSuite:
     assertEquals(grouped("a * b + c << d & e ^ f | g"), "((((((a * b) + c) << d) & e) ^ f) | g)")
 
   // A Negate prints in parentheses, a negative literal without them.
+  test("true and false"):
+    assertEquals(grouped("true"), "true")
+    assertEquals(grouped("f(false)"), "f(false)")
+
+  test("every comparison"):
+    for op <- List("==", "!=", "<", "<=", ">", ">=") do
+      assertEquals(grouped("a " + op + " b"), "(a " + op + " b)")
+
+  test("comparisons bind looser than |, && looser still, and || loosest"):
+    assertEquals(grouped("a | b == c | d"), "((a | b) == (c | d))")
+    assertEquals(grouped("a & 1 == 0"), "((a & 1) == 0)")
+    assertEquals(grouped("a < b && c >= d"), "((a < b) && (c >= d))")
+    assertEquals(grouped("a && b || c && d"), "((a && b) || (c && d))")
+    assertEquals(grouped("a || b && c || d"), "((a || (b && c)) || d)")
+    assertEquals(grouped("a && b && c"), "((a && b) && c)")
+
+  test("comparisons cannot be chained"):
+    assertEquals(errorInFunction("return a < b < c"), (2, 14))
+    assertEquals(errorInFunction("return a == b == c"), (2, 15))
+    assertEquals(errorInFunction("return a + 1 < b * 2 != c"), (2, 22))
+    assertEquals(errorInFunction("return x && a < b > c"), (2, 19))
+    assertEquals(errorInFunction("return (a\n< b\n< c)"), (4, 1))
+
+  test("comparisons in parentheses can be compared"):
+    assertEquals(grouped("(a < b) == c"), "((a < b) == c)")
+    assertEquals(grouped("a == (b < c)"), "(a == (b < c))")
+    assertEquals(grouped("(a < b) != (c < d)"), "((a < b) != (c < d))")
+
+  test("! binds like the other prefix operators"):
+    assertEquals(grouped("!a"), "(!a)")
+    assertEquals(grouped("!!a"), "(!(!a))")
+    assertEquals(grouped("!a == b"), "((!a) == b)")
+    assertEquals(grouped("!f(1) && b"), "((!f(1)) && b)")
+    assertEquals(grouped("!(a && b)"), "(!(a && b))")
+    assertEquals(grouped("!-1"), "(!-1)")
+    assertEquals(grouped("-!a"), "(-(!a))")
+
+  test("return after && takes everything after it"):
+    assertEquals(statements("a && return b || c"), List("(a && (return (b || c)))"))
+
+  test("if"):
+    assertEquals(statements("if a { f() }"), List("if a { f() }"))
+    assertEquals(statements("if a { 1 } else { 2 }"), List("if a { 1 } else { 2 }"))
+    assertEquals(statements("if a < b && c { } else { }"), List("if ((a < b) && c) { } else { }"))
+    assertEquals(statements("if a { 1 } else if b { 2 } else if c { 3 } else { 4 }"),
+      List("if a { 1 } else if b { 2 } else if c { 3 } else { 4 }"))
+
+  test("an if is an expression"):
+    assertEquals(statements("let x = if a { 1 } else { 2 }"), List("let x = if a { 1 } else { 2 }"))
+    assertEquals(grouped("if a { 1 } else { 2 } + 3"), "(if a { 1 } else { 2 } + 3)")
+    assertEquals(grouped("1 + if a { 1 } else { 2 }"), "(1 + if a { 1 } else { 2 })")
+    assertEquals(grouped("f(if a { 1 } else { 2 }, 3)"), "f(if a { 1 } else { 2 }, 3)")
+    assertEquals(grouped("if a { 1 } else if b { 2 } else { 3 } + 4"),
+      "(if a { 1 } else if b { 2 } else { 3 } + 4)")
+    assertEquals(statements("if (return) { }"), List("if (return) { }"))
+    assertEquals(statements("if if a { b } else { c } { d }"), List("if if a { b } else { c } { d }"))
+
+  test("else may start the line after }, other parts of an if may not"):
+    assertEquals(statements("if a { 1 }\nelse { 2 }"), List("if a { 1 } else { 2 }"))
+    assertEquals(statements("if a {\n1\n}\n\nelse if b {\n2\n}"), List("if a { 1 } else if b { 2 }"))
+    assertEquals(statements("if a { 1 } else\nif b { 2 }"), List("if a { 1 } else if b { 2 }"))
+    assertEquals(errorInFunction("if a\n{ 1 }"), (3, 1))
+    assertEquals(errorInFunction("if a { 1 } else\n{ 2 }"), (3, 1))
+    assertEquals(errorInFunction("(if a\n{ 1 })"), (3, 1))
+    assertEquals(errorInFunction("if a { 1 }; else { 2 }"), (2, 13))
+
+  test("after an if, a new line is a new statement"):
+    assertEquals(statements("if a { }\n(b)"), List("if a { }", "b"))
+    assertEquals(statements("if a { } else { }\n-1"), List("if a { } else { }", "-1"))
+    assertEquals(errorInFunction("if a { } b"), (2, 10))
+
+  test("an if in parentheses keeps the newlines in its blocks"):
+    assertEquals(grouped("(if c { f(x)\n(y) } else { z })"), "if c { f(x); y } else { z }")
+    assertEquals(grouped("(if c { 1 }\nelse { 2 }\n+ 3)"), "(if c { 1 } else { 2 } + 3)")
+
+  test("a condition ends at a newline, unless it is in parentheses"):
+    assertEquals(errorInFunction("if a\n&& b { }"), (3, 1))
+    assertEquals(statements("if a &&\nb { }"), List("if (a && b) { }"))
+    assertEquals(statements("if (a\n&& b) { }"), List("if (a && b) { }"))
+
+  test("incomplete ifs"):
+    assertEquals(errorInFunction("if a"), (3, 1))
+    assertEquals(errorInFunction("if a f()"), (2, 6))
+    assertEquals(errorInFunction("if a { } else f()"), (2, 15))
+    assertEquals(errorInFunction("else { }"), (2, 1))
+
   test("- before a number is part of the literal"):
     assertEquals(grouped("-1"), "-1")
     assertEquals(grouped("-9223372036854775808"), "-9223372036854775808")
@@ -375,6 +461,14 @@ class ParserTest extends munit.FunSuite:
     assertEquals(place(returned("{ 1 }").pos), (2, 8))
     assertEquals(place(returned("()").pos), (2, 8))
 
+  test("comparisons, && and || are at their operator, ! and if at the start"):
+    assertEquals(place(returned("a <= b").pos), (2, 10))
+    assertEquals(place(returned("a && b").pos), (2, 10))
+    assertEquals(place(returned("a || b && c").pos), (2, 10))
+    assertEquals(place(returned("!a").pos), (2, 8))
+    assertEquals(place(returned("true").pos), (2, 8))
+    assertEquals(place(returned("if a { 1 } else { 2 }").pos), (2, 8))
+
   test("a call is at its callee"):
     assertEquals(place(returned("f(1)").pos), (2, 8))
     assertEquals(place(returned("(f)(1)").pos), (2, 9))
@@ -430,6 +524,11 @@ class ParserTest extends munit.FunSuite:
     assertEquals(errorMessage(inFunction("let x 1")), "expected : or =")
     assertEquals(errorMessage(inFunction("let x: int 1")), "expected =")
     assertEquals(errorMessage(inFunction("let 1 = 2")), "expected variable name")
+    assertEquals(errorMessage(inFunction("return a < b < c")), "comparisons cannot be chained")
+    assertEquals(errorMessage(inFunction("if a f()")), "expected {")
+    assertEquals(errorMessage(inFunction("if a { } else f()")), "expected { or if")
+    assertEquals(errorMessage(inFunction("if a\n{ }")), "{ must be on the same line as if")
+    assertEquals(errorMessage(inFunction("if a { } else\n{ }")), "{ must be on the same line as else")
     assertEquals(errorMessage(inFunction("- 1")), "a statement cannot start with - and a space")
     assertEquals(errorMessage(inFunction("return f(1 2)")), "expected , or )")
     assertEquals(errorMessage(inFunction("return (1 2)")), "expected )")

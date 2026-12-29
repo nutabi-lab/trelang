@@ -1,0 +1,25 @@
+// expect-stdout: 1
+// expect-stdout: 0
+// expect-stdout: 1
+// expect-stdout: 0
+// expect-stdout: 1
+// expect-stdout: 0
+// expect-stdout: 1
+// expect-stdout: 1
+// expect-stdout: 0
+// expect-stdout: 1
+fn show(b: bool) { print_int(if b { 1 } else { 0 }) }
+
+fn main() -> int {
+    show(1 < 2)
+    show(2 < 2)
+    show(2 <= 2)
+    show(2 > 2)
+    show(2 >= 2)
+    show(2 == 3)
+    show(2 != 3)
+    show(-9223372036854775808 < 9223372036854775807)
+    show(true == false)
+    show((1 < 2) != (2 < 1))
+    0
+}

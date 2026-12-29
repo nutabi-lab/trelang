@@ -1,10 +1,13 @@
 package ops
 
 // The binary operators, shared by the trees and the intermediate representation.
+// && and || are not here, because they do not always run their right side.
 enum BinaryOp:
   case Add, Sub, Mul, Div, Rem
   case ShiftLeft, ShiftRight
   case BitAnd, BitXor, BitOr
+  case Equal, NotEqual
+  case Less, LessEqual, Greater, GreaterEqual
 
 // As written in the source.
 def symbol(op: BinaryOp): String = op match
@@ -18,3 +21,9 @@ def symbol(op: BinaryOp): String = op match
   case BinaryOp.BitAnd => "&"
   case BinaryOp.BitXor => "^"
   case BinaryOp.BitOr => "|"
+  case BinaryOp.Equal => "=="
+  case BinaryOp.NotEqual => "!="
+  case BinaryOp.Less => "<"
+  case BinaryOp.LessEqual => "<="
+  case BinaryOp.Greater => ">"
+  case BinaryOp.GreaterEqual => ">="

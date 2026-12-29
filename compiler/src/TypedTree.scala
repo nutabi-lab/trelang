@@ -10,20 +10,27 @@ import scala.collection.mutable.ArrayBuffer
 val intType = 0
 val unitType = 1
 val neverType = 2
+val boolType = 3
 
 case class TypedExpr(pos: errors.Pos, typeId: Int, kind: TypedExprKind)
 
 enum TypedExprKind:
   case IntLiteral(value: Long)
+  case BoolLiteral(value: Boolean)
   // The value ().
   case Unit
   // An index into TypedFunction.locals.
   case Local(index: Int)
+  case Not(operand: TypedExpr)
   case Binary(op: ops.BinaryOp, left: TypedExpr, right: TypedExpr)
+  case And(left: TypedExpr, right: TypedExpr)
+  case Or(left: TypedExpr, right: TypedExpr)
   // function is an index into TypedProgram.functions.
   case Call(function: Int, arguments: ArrayBuffer[TypedExpr])
   case PrintInt(value: TypedExpr)
   case Block(statements: ArrayBuffer[TypedStmt], value: TypedExpr)
+  // Without an else, otherwise is a Unit.
+  case If(condition: TypedExpr, body: TypedExpr, otherwise: TypedExpr)
   case Return(value: TypedExpr)
 
 case class TypedStmt(pos: errors.Pos, kind: TypedStmtKind)
@@ -55,4 +62,5 @@ def typeName(typeId: Int): String =
   if typeId == intType then "int"
   else if typeId == unitType then "unit"
   else if typeId == neverType then "never"
+  else if typeId == boolType then "bool"
   else errors.fail(errors.Pos(0, 1, 1), "internal error: type without a name")
