@@ -71,6 +71,7 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
     case ir.InstructionKind.Binary(target, op, left, right) =>
       binary(instruction.pos, target, op, left, right)
     case ir.InstructionKind.Call(target, callee, arguments) => call(target, callee, arguments)
+    case _ => errors.fail(instruction.pos, "not supported yet")
 
   // C has no literal for the smallest int.
   def intConst(target: Int, value: Long): Unit =

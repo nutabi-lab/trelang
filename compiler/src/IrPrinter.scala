@@ -17,7 +17,7 @@ private def printFunction(out: StringBuilder, program: ir.Program, function: ir.
   out.append("(")
   printParameters(out, function)
   out.append(") -> ")
-  printType(out, function.returnType)
+  out.append(typed.typeName(function.returnType))
   out.append("\n")
   var i = 0
   while i < function.blocks.length do
@@ -59,7 +59,10 @@ private def printInstruction(
   instruction.kind match
     case ir.InstructionKind.IntConst(target, value) =>
       printTarget(out, function, target)
-      out.append(value)
+      printConst(out, function.tempTypes(target), value)
+    case ir.InstructionKind.Copy(target, source) =>
+      printTarget(out, function, target)
+      printTemp(out, source)
     case ir.InstructionKind.Binary(target, op, left, right) =>
       printTarget(out, function, target)
       printTemp(out, left)
@@ -73,6 +76,10 @@ private def printInstruction(
       out.append("(")
       printTemps(out, arguments)
       out.append(")")
+    case ir.InstructionKind.PrintInt(value) =>
+      out.append("print_int(")
+      printTemp(out, value)
+      out.append(")")
 
 private def printTerminator(out: StringBuilder, terminator: ir.Terminator): Unit =
   terminator match
@@ -84,10 +91,14 @@ private def printTarget(out: StringBuilder, function: ir.Function, target: Int):
   printTypedTemp(out, function, target)
   out.append(" = ")
 
+private def printConst(out: StringBuilder, typeId: Int, value: Long): Unit =
+  if typeId == typed.unitType then out.append("()")
+  else out.append(value)
+
 private def printTypedTemp(out: StringBuilder, function: ir.Function, temp: Int): Unit =
   printTemp(out, temp)
   out.append(": ")
-  printType(out, function.tempTypes(temp))
+  out.append(typed.typeName(function.tempTypes(temp)))
 
 private def printTemps(out: StringBuilder, temps: ArrayBuffer[Int]): Unit =
   var i = 0
@@ -99,9 +110,3 @@ private def printTemps(out: StringBuilder, temps: ArrayBuffer[Int]): Unit =
 private def printTemp(out: StringBuilder, temp: Int): Unit =
   out.append("t")
   out.append(temp)
-
-private def printType(out: StringBuilder, typeId: Int): Unit =
-  if typeId == typed.intType then out.append("int")
-  else
-    out.append("type")
-    out.append(typeId)
