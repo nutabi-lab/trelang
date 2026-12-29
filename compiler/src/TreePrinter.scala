@@ -32,6 +32,7 @@ def printExpr(out: StringBuilder, expr: tree.Expr): Unit =
   expr.kind match
     case tree.ExprKind.IntLiteral(text) => out.append(text)
     case tree.ExprKind.BoolLiteral(value) => out.append(if value then "true" else "false")
+    case tree.ExprKind.StringLiteral(value) => printString(out, value)
     case tree.ExprKind.Unit => out.append("()")
     case tree.ExprKind.Name(name) => out.append(name)
     case tree.ExprKind.Negate(operand) =>
@@ -57,6 +58,13 @@ def printExpr(out: StringBuilder, expr: tree.Expr): Unit =
       out.append(" ")
       printBlock(out, body)
       printElse(out, otherwise)
+    case tree.ExprKind.While(condition, body) =>
+      out.append("while ")
+      printExpr(out, condition)
+      out.append(" ")
+      printBlock(out, body)
+    case tree.ExprKind.Break => out.append("break")
+    case tree.ExprKind.Continue => out.append("continue")
     case tree.ExprKind.Return(value) =>
       out.append("return")
       printReturnValue(out, value)
@@ -126,6 +134,24 @@ private def printElse(out: StringBuilder, otherwise: Option[tree.Expr]): Unit =
       out.append(" else ")
       printExpr(out, expr)
     case None =>
+
+// With the same escapes as in the source.
+private def printString(out: StringBuilder, value: String): Unit =
+  out.append("\"")
+  var i = 0
+  while i < value.length() do
+    printChar(out, value.charAt(i))
+    i += 1
+  out.append("\"")
+
+private def printChar(out: StringBuilder, char: Char): Unit =
+  char match
+    case '\n' => out.append("\\n")
+    case '\t' => out.append("\\t")
+    case '\r' => out.append("\\r")
+    case '\\' => out.append("\\\\")
+    case '"' => out.append("\\\"")
+    case _ => out.append(char)
 
 private def printReturnValue(out: StringBuilder, value: Option[tree.Expr]): Unit =
   value match

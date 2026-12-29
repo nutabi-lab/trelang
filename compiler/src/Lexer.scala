@@ -6,6 +6,7 @@ enum TokenKind:
   case Eof
   case Fn, Return, Let, Var
   case If, Else, True, False
+  case While, Break, Continue
   case LeftParen, RightParen
   case LeftBrace, RightBrace
   case Comma, Colon, Semicolon, Arrow
@@ -22,7 +23,9 @@ enum TokenKind:
   case Underscore
   case Name
   case Int
+  case String
 
+// text is as in the source, except for a String: there it is the value, without quotes and escapes.
 case class Token(
   kind: TokenKind,
   position: errors.Pos,

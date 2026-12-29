@@ -223,6 +223,7 @@ private class Checker(program: tree.Program, file: Int):
     case tree.ExprKind.If(condition, body, otherwise) =>
       checkIf(expr.pos, condition, body, otherwise, expected)
     case tree.ExprKind.Return(value) => checkReturn(expr.pos, value)
+    case _ => errors.fail(expr.pos, "not supported yet")
 
   def checkExprOfType(expr: tree.Expr, expected: Int): typed.TypedExpr =
     val checked = checkExpr(expr, expected)
