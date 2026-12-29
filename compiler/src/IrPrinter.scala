@@ -1,0 +1,105 @@
+package irprinter
+
+import scala.collection.mutable.ArrayBuffer
+
+// Prints the intermediate representation, without positions.
+// Temporaries print as t0, t1, ... and blocks as b0, b1, ...
+
+def printProgram(out: StringBuilder, program: ir.Program): Unit =
+  var i = 0
+  while i < program.functions.length do
+    printFunction(out, program, program.functions(i))
+    i += 1
+
+private def printFunction(out: StringBuilder, program: ir.Program, function: ir.Function): Unit =
+  out.append("fn ")
+  out.append(function.name)
+  out.append("(")
+  printParameters(out, function)
+  out.append(") -> ")
+  printType(out, function.returnType)
+  out.append("\n")
+  var i = 0
+  while i < function.blocks.length do
+    out.append("b")
+    out.append(i)
+    out.append(":\n")
+    printBlock(out, program, function, function.blocks(i))
+    i += 1
+
+private def printParameters(out: StringBuilder, function: ir.Function): Unit =
+  var i = 0
+  while i < function.paramCount do
+    if i > 0 then out.append(", ")
+    printTypedTemp(out, function, i)
+    i += 1
+
+private def printBlock(
+  out: StringBuilder,
+  program: ir.Program,
+  function: ir.Function,
+  block: ir.Block
+): Unit =
+  var i = 0
+  while i < block.instructions.length do
+    out.append("  ")
+    printInstruction(out, program, function, block.instructions(i))
+    out.append("\n")
+    i += 1
+  out.append("  ")
+  printTerminator(out, block.terminator)
+  out.append("\n")
+
+private def printInstruction(
+  out: StringBuilder,
+  program: ir.Program,
+  function: ir.Function,
+  instruction: ir.Instruction
+): Unit =
+  instruction.kind match
+    case ir.InstructionKind.IntConst(target, value) =>
+      printTarget(out, function, target)
+      out.append(value)
+    case ir.InstructionKind.Add(target, left, right) =>
+      printTarget(out, function, target)
+      printTemp(out, left)
+      out.append(" + ")
+      printTemp(out, right)
+    case ir.InstructionKind.Call(target, callee, arguments) =>
+      printTarget(out, function, target)
+      out.append(program.functions(callee).name)
+      out.append("(")
+      printTemps(out, arguments)
+      out.append(")")
+
+private def printTerminator(out: StringBuilder, terminator: ir.Terminator): Unit =
+  terminator match
+    case ir.Terminator.Return(value) =>
+      out.append("return ")
+      printTemp(out, value)
+
+private def printTarget(out: StringBuilder, function: ir.Function, target: Int): Unit =
+  printTypedTemp(out, function, target)
+  out.append(" = ")
+
+private def printTypedTemp(out: StringBuilder, function: ir.Function, temp: Int): Unit =
+  printTemp(out, temp)
+  out.append(": ")
+  printType(out, function.tempTypes(temp))
+
+private def printTemps(out: StringBuilder, temps: ArrayBuffer[Int]): Unit =
+  var i = 0
+  while i < temps.length do
+    if i > 0 then out.append(", ")
+    printTemp(out, temps(i))
+    i += 1
+
+private def printTemp(out: StringBuilder, temp: Int): Unit =
+  out.append("t")
+  out.append(temp)
+
+private def printType(out: StringBuilder, typeId: Int): Unit =
+  if typeId == typed.intType then out.append("int")
+  else
+    out.append("type")
+    out.append(typeId)
