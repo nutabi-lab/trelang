@@ -77,6 +77,15 @@ class CGenTest extends munit.FunSuite:
     val c = generated("fn main() -> int { return 9223372036854775807 }")
     assert(linesOf(c).contains("t0 = 9223372036854775807;"), c)
 
+  // C has no literal for it: -9223372036854775808 is a - and a number that is too large.
+  test("the smallest literal is INT64_MIN"):
+    val c = generated("fn main() -> int { return -9223372036854775808 }")
+    assert(linesOf(c).contains("t0 = INT64_MIN;"), c)
+
+  test("other negative literals are plain numbers"):
+    val c = generated("fn main() -> int { return -9223372036854775807 }")
+    assert(linesOf(c).contains("t0 = -9223372036854775807;"), c)
+
   test("a panic names the file its position belongs to"):
     val source = "fn main() -> int { return 1 + 2 }"
     val program = lower.lower(checker.check(parser.parse(lexer.lex(source, 1)), 1))

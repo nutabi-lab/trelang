@@ -64,7 +64,8 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
   def statement(instruction: ir.Instruction): Unit = instruction.kind match
     case ir.InstructionKind.IntConst(target, value) =>
       assign(target)
-      out.append(value)
+      if value == Long.MinValue then out.append("INT64_MIN")
+      else out.append(value)
       out.append(';')
     case ir.InstructionKind.Binary(target, op, left, right) =>
       // TODO: the other operators.
