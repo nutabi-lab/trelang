@@ -18,9 +18,6 @@ private enum Binding:
 private def failName(pos: errors.Pos, message: String, name: String): Nothing =
   errors.fail(pos, message + ": " + name)
 
-// TODO: remove once the checker handles every int operator.
-private def notYet(pos: errors.Pos): Nothing = errors.fail(pos, "not supported yet")
-
 private def typeId(typeName: tree.TypeName): Int = typeName.name match
   case "int" => typed.intType
   case _ => failName(typeName.pos, "undefined type", typeName.name)
@@ -125,7 +122,8 @@ private class Checker(program: tree.Program, file: Int):
   def checkExpr(expr: tree.Expr): typed.TypedExpr = expr.kind match
     case tree.ExprKind.IntLiteral(text) => checkIntLiteral(expr.pos, text)
     case tree.ExprKind.Name(name) => checkName(expr.pos, name)
-    case tree.ExprKind.Negate(_) => notYet(expr.pos)
+    case tree.ExprKind.Negate(operand) =>
+      checkBinary(expr.pos, ops.BinaryOp.Sub, tree.Expr(expr.pos, tree.ExprKind.IntLiteral("0")), operand)
     case tree.ExprKind.Binary(op, left, right) =>
       checkBinary(expr.pos, op, left, right)
     case tree.ExprKind.Call(callee, arguments) => checkCall(expr.pos, callee, arguments)

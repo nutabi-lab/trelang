@@ -96,10 +96,28 @@ class CheckerTest extends munit.FunSuite:
       assertEquals(value.typeId, typed.intType)
       assertEquals(place(value.pos), (2, 10))
 
+  test("- before an expression subtracts it from 0"):
+    assertEquals(shown(mainValue("-one()", one)), "(0 - #1())")
+    assertEquals(shown(mainValue("-(1)")), "(0 - 1)")
+    assertEquals(shown(mainValue("--1")), "(0 - -1)")
+
+  test("a subtraction from 0 is at the -, with its type"):
+    val value = mainValue("-one()", one)
+    assertEquals(value.typeId, typed.intType)
+    assertEquals(place(value.pos), (2, 8))
+    value.kind match
+      case typed.TypedExprKind.Binary(_, left, right) =>
+        assertEquals(left.typeId, typed.intType)
+        assertEquals(place(left.pos), (2, 8))
+        assertEquals(place(right.pos), (2, 9))
+      case _ => fail("expected a Binary")
+
   test("the operands of every operator are checked"):
     for op <- List("+", "-", "*", "/", "%", "<<", ">>", "&", "^", "|") do
       assertError(withMain("missing " + op + " 1", ""), 2, 8, "missing")
       assertError(withMain("1 " + op + " missing", ""), 2, 11 + op.length, "missing")
+    assertError(withMain("-missing", ""), 2, 9, "missing")
+    assertError(withMain("-one", one), 2, 9, "one")
 
   // Literals
 
@@ -131,6 +149,10 @@ class CheckerTest extends munit.FunSuite:
     assertError(withMain("-9223372036854775810", ""), 2, 8)
     assertError(withMain("-18446744073709551616", ""), 2, 8)
     assertError(withMain("-99999999999999999999999999", ""), 2, 8)
+
+  test("the smallest int is only a literal directly after its -"):
+    assertError(withMain("-(9223372036854775808)", ""), 2, 10)
+    assertError(withMain("0 - 9223372036854775808", ""), 2, 12)
 
   // Declarations
 
