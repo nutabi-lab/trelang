@@ -79,6 +79,23 @@ class LowerTest extends munit.FunSuite:
       return t4
     """)
 
+  test("every binary operator"):
+    for op <- List("+", "-", "*", "/", "%", "<<", ">>", "&", "^", "|") do
+      assertMain("one() " + op + " two()", """
+        t0: int = one()
+        t1: int = two()
+        t2: int = t0 """ + op + """ t1
+        return t2
+      """)
+
+  test("a negated value is subtracted from 0"):
+    assertMain("-one()", """
+      t0: int = 0
+      t1: int = one()
+      t2: int = t0 - t1
+      return t2
+    """)
+
   test("arguments are evaluated and passed left to right"):
     assertMain("add(one(), two())", """
       t0: int = one()
