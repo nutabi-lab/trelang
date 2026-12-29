@@ -83,6 +83,14 @@ private def printInstruction(
       out.append("print_int(")
       printTemp(out, value)
       out.append(")")
+    case ir.InstructionKind.Panic(message) =>
+      out.append("panic(\"")
+      out.append(message)
+      out.append("\")")
+    case ir.InstructionKind.Exit(code) =>
+      out.append("exit(")
+      printTemp(out, code)
+      out.append(")")
 
 private def printTerminator(out: StringBuilder, terminator: ir.Terminator): Unit =
   terminator match
@@ -99,6 +107,7 @@ private def printTerminator(out: StringBuilder, terminator: ir.Terminator): Unit
       printLabel(out, thenLabel)
       out.append(", ")
       printLabel(out, elseLabel)
+    case ir.Terminator.Unreachable => out.append("unreachable")
 
 private def printTarget(out: StringBuilder, function: ir.Function, target: Int): Unit =
   printTypedTemp(out, function, target)
