@@ -20,7 +20,8 @@ class CheckerTest extends munit.FunSuite:
   def shown(expr: typed.TypedExpr): String = expr.kind match
     case typed.TypedExprKind.IntLiteral(value) => value.toString
     case typed.TypedExprKind.Local(index) => "$" + index
-    case typed.TypedExprKind.Add(left, right) => "(" + shown(left) + " + " + shown(right) + ")"
+    case typed.TypedExprKind.Binary(op, left, right) =>
+      "(" + shown(left) + " " + ops.symbol(op) + " " + shown(right) + ")"
     case typed.TypedExprKind.Call(function, arguments) =>
       "#" + function + arguments.map(shown).mkString("(", ", ", ")")
 
@@ -68,10 +69,10 @@ class CheckerTest extends munit.FunSuite:
     val sum = mainValue("one() + 2", one)
     assertEquals(sum.typeId, typed.intType)
     sum.kind match
-      case typed.TypedExprKind.Add(left, right) =>
+      case typed.TypedExprKind.Binary(_, left, right) =>
         assertEquals(left.typeId, typed.intType)
         assertEquals(right.typeId, typed.intType)
-      case _ => fail("expected an Add")
+      case _ => fail("expected a Binary")
 
   test("positions are the syntax tree's"):
     val stmt = checkSource(withMain("one() + 2", one)).functions(0).body(0)
@@ -79,10 +80,10 @@ class CheckerTest extends munit.FunSuite:
     val sum = returned(stmt)
     assertEquals(place(sum.pos), (2, 14))
     sum.kind match
-      case typed.TypedExprKind.Add(left, right) =>
+      case typed.TypedExprKind.Binary(_, left, right) =>
         assertEquals(place(left.pos), (2, 8))
         assertEquals(place(right.pos), (2, 16))
-      case _ => fail("expected an Add")
+      case _ => fail("expected a Binary")
     val local = checkSource(beforeMain("fn f(a: int) -> int { return a }")).functions(0).body(0)
     assertEquals(place(returned(local).pos), (1, 30))
 

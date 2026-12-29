@@ -41,11 +41,11 @@ private class Lowerer(function: typed.TypedFunction):
       target
     // Parameters never change, so there is no need for a copy.
     case typed.TypedExprKind.Local(index) => index
-    case typed.TypedExprKind.Add(left, right) =>
+    case typed.TypedExprKind.Binary(op, left, right) =>
       val loweredLeft = lowerExpr(left)
       val loweredRight = lowerExpr(right)
       val target = newTemp(expr.typeId)
-      emit(expr.pos, ir.InstructionKind.Add(target, loweredLeft, loweredRight))
+      emit(expr.pos, ir.InstructionKind.Binary(target, op, loweredLeft, loweredRight))
       target
     case typed.TypedExprKind.Call(callee, arguments) =>
       val temps = ArrayBuffer[Int]()

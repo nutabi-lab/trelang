@@ -66,7 +66,10 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
       assign(target)
       out.append(value)
       out.append(';')
-    case ir.InstructionKind.Add(target, left, right) => checkedAdd(instruction.pos, target, left, right)
+    case ir.InstructionKind.Binary(target, op, left, right) =>
+      // TODO: the other operators.
+      if op != ops.BinaryOp.Add then errors.fail(instruction.pos, "not supported yet")
+      checkedAdd(instruction.pos, target, left, right)
     case ir.InstructionKind.Call(target, callee, arguments) =>
       assign(target)
       functionName(program.functions(callee))

@@ -144,7 +144,7 @@ private class Checker(program: tree.Program, file: Int):
   def checkAdd(pos: errors.Pos, left: tree.Expr, right: tree.Expr): typed.TypedExpr =
     val checkedLeft = checkExprOfType(left, typed.intType)
     val checkedRight = checkExprOfType(right, typed.intType)
-    typed.TypedExpr(pos, typed.intType, typed.TypedExprKind.Add(checkedLeft, checkedRight))
+    typed.TypedExpr(pos, typed.intType, typed.TypedExprKind.Binary(ops.BinaryOp.Add, checkedLeft, checkedRight))
 
   def checkCall(pos: errors.Pos, callee: tree.Expr, arguments: ArrayBuffer[tree.Expr]): typed.TypedExpr =
     val name = calleeName(callee)

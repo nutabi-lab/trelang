@@ -60,10 +60,12 @@ private def printInstruction(
     case ir.InstructionKind.IntConst(target, value) =>
       printTarget(out, function, target)
       out.append(value)
-    case ir.InstructionKind.Add(target, left, right) =>
+    case ir.InstructionKind.Binary(target, op, left, right) =>
       printTarget(out, function, target)
       printTemp(out, left)
-      out.append(" + ")
+      out.append(" ")
+      out.append(ops.symbol(op))
+      out.append(" ")
       printTemp(out, right)
     case ir.InstructionKind.Call(target, callee, arguments) =>
       printTarget(out, function, target)
