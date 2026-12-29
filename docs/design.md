@@ -17,7 +17,7 @@ This document describes the plan. Anything not built yet may change.
 - Top-level `let` accepts literals and integer arithmetic only.
 - A parameter or variable hides a function with the same name.
 - Statements after a `return` are checked, but never run.
-- `print_int(n: int)` prints the number and a newline, until there are strings. A program may not define a function with a built-in function's name, but a variable may hide it.
+- Built-in functions: `print_int(n: int)` prints the number and a newline, until there are strings. `panic(message) -> never` takes a string literal, until there are strings. `exit(code: int) -> never` panics outside 0 to 255, as `main` does. A program may not define a function with a built-in function's name, but a variable may hide it.
 - `fn main() -> int`, optionally `fn main(args: []str) -> int`. Returning anything outside 0 to 255 panics.
 
 ### Operators
@@ -61,6 +61,7 @@ The lexer only records on each token whether a newline came before it. The parse
 - `int` is 64-bit. Also `u8`, `bool`, `str`, `unit` (value `()`) and `never`. Other integer sizes and floats wait until something needs them.
 - No implicit conversions. `int(c)` and `u8(n)` convert, and panic if the value does not fit.
 - Overflow and division by zero panic, as do the smallest value `/` or `%` -1, and shifts by a negative amount or by the width or more. `<<` discards the high bits; `>>` on `int` keeps the sign. `wrapping_add` and `wrapping_mul` are functions.
+- A string literal is on one line and may contain any byte except control characters. `\0` waits for strings that are more than the message of a `panic`.
 - `'a'` is an ASCII-only `u8`. Escapes: `\n \t \r \\ \" \' \0`.
 - `never` is the type of `return`, `break`, `continue`, `panic(...)`, `exit(code)` and `while true` without `break`. Joined with `T` it gives `T`. A block containing a `never` statement is `never`, and its last expression may have any type. Declarations and assignments are `unit`, and operators and calls keep their own type, even when a part of them is `never`. Functions may declare `-> never`. It cannot be a type argument.
 - `if` with an `else` takes the type of the branch that is not `never`. The condition is a `bool`; no other type stands in for one.
@@ -102,6 +103,7 @@ Strictly left to right. Reading a variable, field or element copies it at that p
 ## 6. Control flow, enums, errors
 
 - `while`, `break`, `continue`, `for i in a..b`, `for x in slice`.
+- `while` is an expression of type `unit`, and so is its body. `while true` means the literal `true`. Any `break` of that loop, even one that never runs, makes it a `unit` instead of a `never`. A `break` or `continue` in a loop's condition belongs to the loop outside it.
 - Tagged unions with exhaustive `match`. Patterns: variants, `_`, names, `A | B`, and integer, character, string and `bool` literals. One level only. Bindings are immutable copies, and are not allowed in `A | B`. An arm after one that matches everything is an error. An assignment may be an arm.
 - In patterns a bare variant is looked up in the matched type. In expressions write `Expr.Add(l, r)`; bare `Add(l, r)` works when the expected type is known.
 - Types that contain themselves by value are rejected, with the hint to use `*Expr`.
@@ -115,7 +117,7 @@ Strictly left to right. Reading a variable, field or element copies it at that p
   ```
 
   Whether to add a general `let Ok(x) = f() else { ... }`, for any enum, is decided at milestone 7.
-- `panic` is for bugs: it prints its position to stderr and exits with 101. No exceptions.
+- `panic` is for bugs: it prints its position to stderr and exits with 101. No exceptions. A stack overflow is not detected.
 
 ## 7. Generics and library
 
