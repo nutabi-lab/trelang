@@ -2,7 +2,7 @@
 
 A small, statically typed, compiled programming language, built for fun. The goal is a compiler written in `tre` itself, and then using the language for real command-line tools.
 
-> **Status:** working on milestone 1. The lexer, parser and checker are done and the intermediate representation (IR) is next. There is no working compiler yet, and everything below may change.
+> **Status:** working on milestone 1. The lexer, parser, checker and intermediate representation (IR) are done and the C output is next. There is no working compiler yet, and everything below may change.
 
 ## A taste
 
