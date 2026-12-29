@@ -9,6 +9,9 @@
 _Noreturn void rt_panic(const char *file, int64_t line, int64_t column,
                         const char *message);
 
+// Prints the number and a newline to stdout.
+void rt_print_int(int64_t value);
+
 // The program's `fn main() -> int`, defined by the generated code.
 int64_t tre_main(void);
 
