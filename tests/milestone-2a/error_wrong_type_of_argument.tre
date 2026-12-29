@@ -1,0 +1,6 @@
+// expect-error: 4:7 expected int, got unit
+fn f(a: int) { }
+fn main() -> int {
+    f(f(1))
+    0
+}

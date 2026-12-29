@@ -1,0 +1,3 @@
+// expect-error: 2:4 print_int
+fn print_int(n: int) { }
+fn main() -> int { 0 }

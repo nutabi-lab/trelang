@@ -1,0 +1,11 @@
+// expect-stdout: 1
+// expect-panic: 9:7 division by zero
+fn zero() -> int {
+    print_int(1)
+    0
+}
+fn main() -> int {
+    var x = 1
+    x /= zero()
+    x
+}

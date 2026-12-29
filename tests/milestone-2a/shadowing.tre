@@ -1,0 +1,17 @@
+// expect-stdout: 2
+// expect-stdout: 5
+// expect-stdout: 1
+fn main() -> int {
+    let x = 1
+    {
+        let x = x + 1
+        print_int(x)
+        {
+            var x = x
+            x += 3
+            print_int(x)
+        }
+    }
+    print_int(x)
+    0
+}

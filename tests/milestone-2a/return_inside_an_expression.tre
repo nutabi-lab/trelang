@@ -1,0 +1,10 @@
+// expect-stdout: 1
+// expect-exit: 7
+fn one() -> int {
+    print_int(1)
+    1
+}
+
+fn main() -> int {
+    one() + { return 7 } + one()
+}

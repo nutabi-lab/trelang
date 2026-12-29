@@ -1,0 +1,14 @@
+// expect-stdout: 3
+// expect-stdout: 10
+// expect-stdout: 3
+fn main() -> int {
+    let a = 1
+    let b: int = a + 2
+    var c = b
+    print_int(c)
+    c = 10
+    print_int(c)
+    // A change of c does not change b.
+    print_int(b)
+    0
+}

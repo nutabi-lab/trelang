@@ -1,0 +1,5 @@
+// expect-error: 3:20 expected int, got unit
+fn main() -> int {
+    let x: int = { () }
+    x
+}

@@ -1,0 +1,5 @@
+// expect-error: 3:7 let _
+fn main() -> int {
+    1 + 2
+    0
+}

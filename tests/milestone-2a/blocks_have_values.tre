@@ -1,0 +1,9 @@
+// expect-exit: 42
+fn main() -> int {
+    let x = {
+        let a = 20
+        a + 1
+    }
+    let y = { { x } }
+    x + y
+}

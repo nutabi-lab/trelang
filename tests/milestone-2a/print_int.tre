@@ -1,0 +1,13 @@
+// expect-stdout: 0
+// expect-stdout: 42
+// expect-stdout: -7
+// expect-stdout: 9223372036854775807
+// expect-stdout: -9223372036854775808
+fn main() -> int {
+    print_int(0)
+    print_int(40 + 2)
+    print_int(-7)
+    print_int(9223372036854775807)
+    print_int(-9223372036854775808)
+    0
+}

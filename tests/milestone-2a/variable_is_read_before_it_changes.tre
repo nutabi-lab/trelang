@@ -1,0 +1,9 @@
+// expect-stdout: 6
+// expect-stdout: 15
+fn main() -> int {
+    var x = 1
+    print_int(x + { x = 5; x })
+    x += { x = 100; 10 }
+    print_int(x)
+    0
+}

@@ -1,0 +1,5 @@
+// expect-error: 3:12 expected unit, got int
+fn f() {
+    return 1
+}
+fn main() -> int { 0 }
