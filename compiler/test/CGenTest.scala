@@ -16,6 +16,12 @@ class CGenTest extends munit.FunSuite:
     val start = c.indexOf("rt_panic(") + "rt_panic(".length
     c.substring(start, c.indexOf(", 1, 29, ", start))
 
+  // What `return a OP b` becomes, with a in t0 and b in t1. The operator is at 1:40.
+  def assertOperator(op: String, expected: String)(using munit.Location): Unit =
+    val c = generated("fn f(a: int, b: int) -> int { return a " + op + " b }\nfn main() -> int { return 0 }")
+    val body = linesOf(c).dropWhile(_ != "int64_t t2;").drop(1).takeWhile(_ != "return t2;")
+    assertEquals(body, linesOf(expected))
+
   test("a whole program"):
     assertGenerates("fn add(a: int, b: int) -> int {\n    return a + b\n}\nfn main() -> int {\n    return add(40, 2)\n}", """
       #include "tre_runtime.h"
@@ -85,6 +91,47 @@ class CGenTest extends munit.FunSuite:
   test("other negative literals are plain numbers"):
     val c = generated("fn main() -> int { return -9223372036854775807 }")
     assert(linesOf(c).contains("t0 = -9223372036854775807;"), c)
+
+  test("+, - and * check for overflow"):
+    assertOperator("+", """
+      if (__builtin_add_overflow(t0, t1, &t2))
+          rt_panic("a.tre", 1, 40, "integer overflow");
+    """)
+    assertOperator("-", """
+      if (__builtin_sub_overflow(t0, t1, &t2))
+          rt_panic("a.tre", 1, 40, "integer overflow");
+    """)
+    assertOperator("*", """
+      if (__builtin_mul_overflow(t0, t1, &t2))
+          rt_panic("a.tre", 1, 40, "integer overflow");
+    """)
+
+  test("/ and % check for zero, then for overflow"):
+    for op <- List("/", "%") do
+      assertOperator(op, """
+        if (t1 == 0)
+            rt_panic("a.tre", 1, 40, "division by zero");
+        if (t0 == INT64_MIN && t1 == -1)
+            rt_panic("a.tre", 1, 40, "integer overflow");
+        t2 = t0 """ + op + """ t1;
+      """)
+
+  test("shifts check the count"):
+    assertOperator("<<", """
+      if (t1 < 0 || t1 > 63)
+          rt_panic("a.tre", 1, 40, "shift out of range");
+      t2 = (int64_t)((uint64_t)t0 << t1);
+    """)
+    assertOperator(">>", """
+      if (t1 < 0 || t1 > 63)
+          rt_panic("a.tre", 1, 40, "shift out of range");
+      t2 = t0 >> t1;
+    """)
+
+  test("bit operators need no checks"):
+    assertOperator("&", "t2 = t0 & t1;")
+    assertOperator("^", "t2 = t0 ^ t1;")
+    assertOperator("|", "t2 = t0 | t1;")
 
   test("a panic names the file its position belongs to"):
     val source = "fn main() -> int { return 1 + 2 }"

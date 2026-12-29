@@ -67,10 +67,17 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
       if value == Long.MinValue then out.append("INT64_MIN")
       else out.append(value)
       out.append(';')
-    case ir.InstructionKind.Binary(target, op, left, right) =>
-      // TODO: the other operators.
-      if op != ops.BinaryOp.Add then errors.fail(instruction.pos, "not supported yet")
-      checkedAdd(instruction.pos, target, left, right)
+    case ir.InstructionKind.Binary(target, op, left, right) => op match
+      case ops.BinaryOp.Add | ops.BinaryOp.Sub | ops.BinaryOp.Mul =>
+        checkedBuiltin(instruction.pos, target, op, left, right)
+      case ops.BinaryOp.Div | ops.BinaryOp.Rem =>
+        checkedDivRem(instruction.pos, target, op, left, right)
+      case ops.BinaryOp.ShiftLeft =>
+        checkedShiftLeft(instruction.pos, target, left, right)
+      case ops.BinaryOp.ShiftRight =>
+        checkedShiftRight(instruction.pos, target, left, right)
+      case ops.BinaryOp.BitAnd | ops.BinaryOp.BitOr | ops.BinaryOp.BitXor =>
+        bitwise(target, op, left, right)
     case ir.InstructionKind.Call(target, callee, arguments) =>
       assign(target)
       functionName(program.functions(callee))
@@ -78,9 +85,14 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
       temps(arguments)
       out.append(");")
 
-  // The builtin stores the sum in target and returns whether it overflowed.
-  def checkedAdd(pos: errors.Pos, target: Int, left: Int, right: Int): Unit =
-    out.append("if (__builtin_add_overflow(")
+  // The builtin stores the result in target and returns whether it overflowed.
+  def checkedBuiltin(pos: errors.Pos, target: Int, op: ops.BinaryOp, left: Int, right: Int): Unit =
+    val builtin = op match
+      case ops.BinaryOp.Add => "if (__builtin_add_overflow("
+      case ops.BinaryOp.Sub => "if (__builtin_sub_overflow("
+      case ops.BinaryOp.Mul => "if (__builtin_mul_overflow("
+      case _ => errors.fail(pos, "internal error: operator without a builtin")
+    out.append(builtin)
     temp(left)
     out.append(", ")
     temp(right)
@@ -88,6 +100,58 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
     temp(target)
     out.append("))\n        ")
     panic(pos, "integer overflow")
+
+  def checkedDivRem(pos: errors.Pos, target: Int, op: ops.BinaryOp, left: Int, right: Int): Unit =
+    preDivRemCheck(pos, left, right)
+    uncheckedSimpleBinary(target, op, left, right)
+
+  def checkedShiftLeft(pos: errors.Pos, target: Int, left: Int, right: Int): Unit =
+    preShiftCheck(pos, right)
+    temp(target)
+    out.append(" = (int64_t)((uint64_t)")
+    temp(left)
+    out.append(" << ")
+    temp(right)
+    out.append(");")
+
+  def checkedShiftRight(pos: errors.Pos, target: Int, left: Int, right: Int): Unit =
+    preShiftCheck(pos, right)
+    uncheckedSimpleBinary(target, ops.BinaryOp.ShiftRight, left, right)
+
+  def bitwise(target: Int, op: ops.BinaryOp, left: Int, right: Int): Unit =
+    uncheckedSimpleBinary(target, op, left, right)
+
+  def uncheckedSimpleBinary(target: Int, op: ops.BinaryOp, left: Int, right: Int): Unit =
+    temp(target)
+    out.append(" = ")
+    temp(left)
+    out.append(' ')
+    out.append(ops.symbol(op))
+    out.append(' ')
+    temp(right)
+    out.append(';')
+
+  def preDivRemCheck(pos: errors.Pos, left: Int, right: Int): Unit =
+    out.append("if (")
+    temp(right)
+    out.append(" == 0)\n        ")
+    panic(pos, "division by zero")
+    out.append("\n    if (")
+    temp(left)
+    out.append(" == INT64_MIN && ")
+    temp(right)
+    out.append(" == -1)\n        ")
+    panic(pos, "integer overflow")
+    out.append("\n    ")
+
+  def preShiftCheck(pos: errors.Pos, right: Int): Unit =
+    out.append("if (")
+    temp(right)
+    out.append(" < 0 || ")
+    temp(right)
+    out.append(" > 63)\n        ")
+    panic(pos, "shift out of range")
+    out.append("\n    ")
 
   def terminator(terminator: ir.Terminator): Unit = terminator match
     case ir.Terminator.Return(value) =>
