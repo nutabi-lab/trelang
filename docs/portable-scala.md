@@ -10,6 +10,7 @@ The Scala compiler will be translated to `tre` by hand. Code that uses only what
 - Use only `Int`, `Long` or `String` as map keys. Give each distinct type an integer id and compare ids.
 - No tuples, default arguments, string interpolation, givens, or `==` on case classes.
 - No exceptions, except the one inside `fail`.
+- Avoid `+` on strings: `tre` has none. Append to a `StringBuilder`, or keep the joining in one small helper, as `failName` does.
 
 ## Where Scala and tre behave differently
 
