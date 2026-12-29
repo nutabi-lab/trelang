@@ -2,7 +2,7 @@
 
 A small, statically typed, compiled programming language, built for fun. The goal is a compiler written in `tre` itself, and then using the language for real command-line tools.
 
-> **Status:** milestone 1 is done: the compiler builds programs made of functions, `int`, calls and `+`. Milestone 2 is next, and everything below may change.
+> **Status:** milestone 1 is done and milestone 2 has begun: the compiler builds programs made of functions, calls, and `int` with its arithmetic, shift and bit operators. Everything below may change.
 
 ## A taste
 
