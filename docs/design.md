@@ -15,6 +15,8 @@ This document describes the plan. Anything not built yet may change.
 - Types and enum variants start with a capital letter, except built-in types. Variables and functions do not.
 - Declarations may be used before they appear.
 - Top-level `let` accepts literals and integer arithmetic only.
+- A parameter hides a function with the same name.
+- Statements after a `return` are checked, but never run.
 - `fn main() -> int`, optionally `fn main(args: []str) -> int`. Returning anything outside 0 to 255 panics.
 
 ### Operators
@@ -44,9 +46,9 @@ The lexer only records on each token whether a newline came before it. The parse
 1. After a complete operand, an expression stops if the next token follows a newline, unless that token is `.` or the parser is directly inside `(` or `[`.
 2. After an infix operator, `=`, `=>` or `,`, a newline is ignored.
 3. Entering `{` turns newlines back on; leaving it restores the previous setting.
-4. Struct fields, variants and match arms are separated by a comma or a newline.
+4. Parameters and arguments are separated by commas, with none after the last. Struct fields, variants and match arms are separated by a comma or a newline.
 5. An opening `{` is on the same line as its `fn`, `if`, `while`, `for` or `match`. `else` may start the line after `}`. `else if` is allowed.
-6. `;` means exactly what a newline between statements means.
+6. `;` means exactly what a newline between statements means. Extra ones are allowed, like empty lines.
 7. A statement may not start with `-` followed by a space.
 8. The value of `return` starts on the same line.
 9. A struct literal directly in the head of `if`, `while`, `for` or `match` needs parentheses. Being inside `()` or `[]` lifts this.
@@ -144,7 +146,7 @@ Strictly left to right. Reading a variable, field or element copies it at that p
 - The compiler prints C to stdout; the `tre` script runs clang.
 - Every position stores a file number, line and byte column, starting at 1.
 - It stops at the first error, printed as `path:line:column: error: message`; from milestone 2b also the source line and a caret. One function, `fail(pos, message) -> never`, does this.
-- `--dump-tokens`, `--dump-ast` and `--dump-ir` exist early, so the port can be compared stage by stage.
+- `--dump-tokens`, `--dump-ast` and `--dump-ir` are to be added well before the port, so it can be compared stage by stage.
 - Output is deterministic.
 - The Scala code follows [portable-scala.md](portable-scala.md).
 
@@ -155,6 +157,7 @@ Generated C:
 - temporaries declared at the top of the function
 - structs forward-declared, then sorted by by-value containment
 - `tre_` before every name from the program and `rt_` for the runtime; instances and locals numbered
+- file paths in panics written with octal escapes for `"`, `\`, `?` and everything outside printable ASCII; an unescaped `??/` would be a backslash in C11
 - `INT64_MIN` for the smallest `int`; `unit` stored as one byte
 - `#line` directives, once panics inside the prelude need them
 
