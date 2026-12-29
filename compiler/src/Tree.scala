@@ -1,0 +1,36 @@
+import scala.collection.mutable.ArrayBuffer
+
+// The syntax tree: what the parser builds and the checker reads.
+// Each pos is where the checker reports an error about that node.
+
+// pos is the + of an Add, the callee's pos for a Call, and otherwise the first character.
+case class Expr(pos: Pos, kind: ExprKind)
+
+enum ExprKind:
+  // Kept as text, so the checker can reject a literal that is too large.
+  case IntLiteral(text: String)
+  case Name(name: String)
+  case Add(left: Expr, right: Expr)
+  case Call(callee: Expr, arguments: ArrayBuffer[Expr])
+
+// pos is the keyword.
+case class Stmt(pos: Pos, kind: StmtKind)
+
+enum StmtKind:
+  case Return(value: Expr)
+
+case class TypeName(pos: Pos, name: String)
+
+// pos is the name.
+case class Parameter(pos: Pos, name: String, paramType: TypeName)
+
+// pos is the name, not the fn keyword.
+case class FunctionDecl(
+  pos: Pos,
+  name: String,
+  parameters: ArrayBuffer[Parameter],
+  returnType: TypeName,
+  body: ArrayBuffer[Stmt]
+)
+
+case class Program(functions: ArrayBuffer[FunctionDecl])
