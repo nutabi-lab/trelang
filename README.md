@@ -63,7 +63,7 @@ The first compiler is written in Scala 3. It translates `tre` to C, which clang 
 | `Lower.scala` | Flattens the typed tree into the intermediate representation (IR): simple numbered steps |
 | `CGen.scala` | Prints the IR as C |
 
-The C is compiled together with a small runtime in [runtime](runtime). To read it, run `build/trec FILE.tre`.
+The C is compiled together with a small runtime in [runtime](runtime). To read it, run `build/trec FILE.tre`. `build/trec --dump-ast FILE.tre` prints the syntax tree instead, and `--dump-ir` prints the IR.
 
 ## Roadmap
 
