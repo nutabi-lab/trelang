@@ -36,6 +36,41 @@ class LexerTest extends munit.FunSuite:
       )
     )
 
+  test("operators"):
+    assertEquals(
+      kinds("+ - * / % << >> & ^ |"),
+      List(
+        lexer.TokenKind.Plus, lexer.TokenKind.Minus,
+        lexer.TokenKind.Star, lexer.TokenKind.Slash, lexer.TokenKind.Percent,
+        lexer.TokenKind.LeftShift, lexer.TokenKind.RightShift,
+        lexer.TokenKind.Ampersand, lexer.TokenKind.Caret, lexer.TokenKind.Pipe,
+        lexer.TokenKind.Eof
+      )
+    )
+    assertEquals(texts("+ - * / % << >> & ^ |"),
+      List("+", "-", "*", "/", "%", "<<", ">>", "&", "^", "|", ""))
+
+  test("operators need no spaces around them"):
+    assertEquals(texts("a-1*b/c%d<<e>>f&g^h|i"),
+      List("a", "-", "1", "*", "b", "/", "c", "%", "d", "<<", "e", ">>", "f",
+        "&", "g", "^", "h", "|", "i", ""))
+
+  test("- is an arrow only directly before >"):
+    assertEquals(kinds("->"), List(lexer.TokenKind.Arrow, lexer.TokenKind.Eof))
+    assertEquals(kinds("-->"), List(lexer.TokenKind.Minus, lexer.TokenKind.Arrow, lexer.TokenKind.Eof))
+    assertEquals(kinds("-"), List(lexer.TokenKind.Minus, lexer.TokenKind.Eof))
+
+  test("a minus sign is not part of the number"):
+    assertEquals(texts("-1"), List("-", "1", ""))
+
+  test("/ is a comment only directly before another /"):
+    assertEquals(texts("a / / b"), List("a", "/", "/", "b", ""))
+    assertEquals(texts("a /// b"), List("a", ""))
+    assertEquals(texts("a /"), List("a", "/", ""))
+
+  test("the token after a two-character operator has the right position"):
+    assertEquals(places("a<<b >>c"), List((1, 1), (1, 2), (1, 4), (1, 6), (1, 8), (1, 9)))
+
   test("keywords"):
     assertEquals(kinds("fn return"), List(lexer.TokenKind.Fn, lexer.TokenKind.Return, lexer.TokenKind.Eof))
 
@@ -105,7 +140,11 @@ class LexerTest extends munit.FunSuite:
     assertEquals(errorMessage("\u0000"), "unexpected byte 0")
 
   test("half of a symbol is an error"):
-    assertEquals(errorAt("a - b"), errors.Pos(0, 1, 3))
-    assertEquals(errorAt("a / b"), errors.Pos(0, 1, 3))
-    assertEquals(errorAt("a -"), errors.Pos(0, 1, 3))
-    assertEquals(errorAt("a /"), errors.Pos(0, 1, 3))
+    assertEquals(errorAt("a < b"), errors.Pos(0, 1, 3))
+    assertEquals(errorAt("a > b"), errors.Pos(0, 1, 3))
+    assertEquals(errorAt("a <"), errors.Pos(0, 1, 3))
+    assertEquals(errorAt("a >"), errors.Pos(0, 1, 3))
+    assertEquals(errorAt("a < < b"), errors.Pos(0, 1, 3))
+    assertEquals(errorAt("a <<< b"), errors.Pos(0, 1, 5))
+    assertEquals(errorMessage("a < b"), "expected < after <")
+    assertEquals(errorMessage("a > b"), "expected > after >")
