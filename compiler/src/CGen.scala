@@ -81,7 +81,8 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
       binary(instruction.pos, target, op, left, right)
     case ir.InstructionKind.Call(target, callee, arguments) => call(target, callee, arguments)
     case ir.InstructionKind.PrintInt(value) => printInt(value)
-    case _ => errors.fail(instruction.pos, "not supported yet")
+    case ir.InstructionKind.Panic(message) => panic(instruction.pos, message)
+    case ir.InstructionKind.Exit(code) => exit(instruction.pos, code)
 
   // C has no literal for the smallest int.
   def intConst(target: Int, value: Long): Unit =
@@ -119,9 +120,9 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
       temp(value)
       emit(";")
     case ir.Terminator.Jump(label) => goTo(label)
-    case ir.Terminator.Unreachable => errors.fail(errors.Pos(0, 1, 1), "not supported yet")
     case ir.Terminator.Branch(condition, thenLabel, elseLabel) =>
       branch(condition, thenLabel, elseLabel)
+    case ir.Terminator.Unreachable => emit("__builtin_unreachable();")
 
   def branch(condition: Int, thenLabel: Int, elseLabel: Int): Unit =
     emit("if (")
@@ -221,24 +222,34 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
   def nextStatement(): Unit =
     emit("\n    ")
 
-  // Panics
+  // Ending the program
 
   // The body of an if, on its own line.
   def panicBranch(pos: errors.Pos, message: String): Unit =
     emit("\n        ")
     panic(pos, message)
 
-  // message must not need escaping.
   def panic(pos: errors.Pos, message: String): Unit =
     emit("rt_panic(")
+    sourcePosition(pos)
+    emit(", ")
+    cString(message)
+    emit(");")
+
+  def exit(pos: errors.Pos, code: Int): Unit =
+    emit("rt_exit(")
+    sourcePosition(pos)
+    emit(", ")
+    temp(code)
+    emit(");")
+
+  // The file, line and column arguments.
+  def sourcePosition(pos: errors.Pos): Unit =
     cString(files(pos.file))
     emit(", ")
     emitInt(pos.line)
     emit(", ")
     emitInt(pos.column)
-    emit(", \"")
-    emit(message)
-    emit("\");")
 
   // Names and types
 
