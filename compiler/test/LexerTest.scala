@@ -18,6 +18,9 @@ class LexerTest extends munit.FunSuite:
   def errorAt(source: String): Pos =
     intercept[CompileError](lex(source, 0)).pos
 
+  def errorMessage(source: String): String =
+    intercept[CompileError](lex(source, 0)).getMessage
+
   test("an empty file is just the end of file"):
     assertEquals(kinds(""), List(Eof))
     assertEquals(texts(""), List(""))
@@ -81,6 +84,11 @@ class LexerTest extends munit.FunSuite:
 
   test("unknown characters are errors"):
     assertEquals(errorAt("a\n  $"), Pos(0, 2, 3))
+
+  test("an unknown byte that is not printable ASCII is shown as a number"):
+    assertEquals(errorMessage("$"), "unexpected character $")
+    assertEquals(errorMessage("\u00c3\u00a9"), "unexpected byte 195")
+    assertEquals(errorMessage("\u0000"), "unexpected byte 0")
 
   test("half of a symbol is an error"):
     assertEquals(errorAt("a - b"), Pos(0, 1, 3))

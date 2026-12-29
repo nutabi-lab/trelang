@@ -25,6 +25,11 @@ def isLetter(c: Char): Boolean =
 def isDigit(c: Char): Boolean = c >= '0' && c <= '9'
 def startsComment(a: Char, b: Char): Boolean = a == '/' && b == '/'
 
+// A character outside printable ASCII may be one byte of a longer one, so show its number.
+def unexpected(c: Char): String =
+  if c >= ' ' && c <= '~' then "unexpected character " + c
+  else "unexpected byte " + c.toInt
+
 class Lexer(source: String, file: Int):
   var idx = 0
   var line = 1
@@ -90,7 +95,7 @@ class Lexer(source: String, file: Int):
       case ':' => TokenKind.Colon
       case ';' => TokenKind.Semicolon
       case '+' => TokenKind.Plus
-      case _ => fail(pos, "unexpected character " + c)
+      case _ => fail(pos, unexpected(c))
     addToken(kind, start, pos)
 
   def consumeOne(): Unit =
