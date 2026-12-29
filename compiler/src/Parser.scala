@@ -22,11 +22,16 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
     expect(lexer.TokenKind.Fn, "expected fn")
     val name = expect(lexer.TokenKind.Name, "expected function name")
     val parameters = parseParameters()
-    expect(lexer.TokenKind.Arrow, "expected ->")
-    val returnType = parseTypeName()
+    val returnType =
+      if at(lexer.TokenKind.Arrow) then
+        advance()
+        Some(parseTypeName())
+      else if at(lexer.TokenKind.LeftBrace) then
+        None
+      else failHere("expected -> or {")
     if at(lexer.TokenKind.LeftBrace) then expectSameLine("{ must be on the same line as function declaration")
-    val body = parseBody()
-    tree.FunctionDecl(name.position, name.text, parameters, Some(returnType), body)
+    val body = parseBlock()
+    tree.FunctionDecl(name.position, name.text, parameters, returnType, body)
 
   def parseParameters(): ArrayBuffer[tree.Parameter] =
     val parameters = ArrayBuffer[tree.Parameter]()
@@ -50,22 +55,57 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
 
   // Statements
 
-  def parseBody(): tree.Block =
+  def parseBlock(): tree.Block =
     val statements = ArrayBuffer[tree.Stmt]()
     val brace = expect(lexer.TokenKind.LeftBrace, "expected {")
+    val saved = newlineEnds
+    newlineEnds = true
     skipSemicolons()
-    while !at(lexer.TokenKind.RightBrace) do
+    while !at(lexer.TokenKind.RightBrace) && !at(lexer.TokenKind.Eof) do
       statements.append(parseStmt())
       expectStatementEnd()
       skipSemicolons()
-    expect(lexer.TokenKind.RightBrace, "expected }")
+    expect(lexer.TokenKind.RightBrace, "expected a statement or }")
+    newlineEnds = saved
     tree.Block(brace.position, statements)
 
-  def parseStmt(): tree.Stmt =
-    val keyword = expect(lexer.TokenKind.Return, "expected return or }")
-    expectSameLine("return value must be on the same line as return")
-    val value = tree.Expr(keyword.position, tree.ExprKind.Return(Some(parseExpr(0))))
-    tree.Stmt(value.pos, tree.StmtKind.Expression(value))
+  def parseStmt(): tree.Stmt = current().kind match
+    case lexer.TokenKind.Let | lexer.TokenKind.Var => parseDeclare()
+    case lexer.TokenKind.Minus =>
+      val currentPos = current().position
+      val nextPos = tokens(idx + 1).position
+      if nextPos.line != currentPos.line || nextPos.column - currentPos.column != 1 then
+        failHere("a statement cannot start with - and a space")
+      parseExprStmt()
+    case _ => parseExprStmt()
+
+  def parseDeclare(): tree.Stmt =
+    val keyword = advance()
+    val mutable = keyword.kind == lexer.TokenKind.Var
+    val varName =
+      if !mutable && at(lexer.TokenKind.Underscore) then advance()
+      else expect(lexer.TokenKind.Name, "expected variable name")
+    val varType =
+      if at(lexer.TokenKind.Colon) then
+        advance()
+        val varTypeName = parseTypeName()
+        expect(lexer.TokenKind.Equal, "expected =")
+        Some(varTypeName)
+      else
+        expect(lexer.TokenKind.Equal, "expected : or =")
+        None
+    val kind = tree.StmtKind.Declare(mutable, varName.text, varType, parseExpr(0))
+    tree.Stmt(keyword.position, kind)
+
+  def parseExprStmt(): tree.Stmt =
+    val expr = parseExpr(0)
+    if isAssignment(current().kind) && !current().newlineBefore then parseAssign(expr)
+    else tree.Stmt(expr.pos, tree.StmtKind.Expression(expr))
+
+  def parseAssign(target: tree.Expr): tree.Stmt =
+    val token = advance()
+    val value = parseExpr(0)
+    tree.Stmt(token.position, tree.StmtKind.Assign(target, assignmentOp(token.kind), value))
 
   // Expressions
 
@@ -88,6 +128,7 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
         else
           tree.ExprKind.Negate(parsePrefix())
         tree.Expr(c.position, kind)
+      case lexer.TokenKind.Return => parseReturn()
       case _ => parsePostfix()
 
   def parsePostfix(): tree.Expr =
@@ -95,6 +136,11 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
     while at(lexer.TokenKind.LeftParen) && !newlineStops() do
       expr = tree.Expr(expr.pos, tree.ExprKind.Call(expr, parseArguments()))
     expr
+
+  def parseReturn(): tree.Expr =
+    val keyword = advance()
+    val value = if returnEnds() then None else Some(parseExpr(0))
+    tree.Expr(keyword.position, tree.ExprKind.Return(value))
 
   def parseArguments(): ArrayBuffer[tree.Expr] =
     val arguments = ArrayBuffer[tree.Expr]()
@@ -112,6 +158,7 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
       case lexer.TokenKind.Int => parseIntLiteral()
       case lexer.TokenKind.Name => parseName()
       case lexer.TokenKind.LeftParen => parseGrouped()
+      case lexer.TokenKind.LeftBrace => parseNestedBlock()
       case _ => failHere("expected an expression")
 
   def parseIntLiteral(): tree.Expr =
@@ -123,10 +170,19 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
     tree.Expr(token.position, tree.ExprKind.Name(token.text))
 
   def parseGrouped(): tree.Expr =
+    val pos = current().position
     val saved = openParen()
-    val inner = parseExpr(0)
-    closeParen(saved, "expected )")
-    inner
+    if at(lexer.TokenKind.RightParen) then
+      closeParen(saved, "expected )")
+      tree.Expr(pos, tree.ExprKind.Unit)
+    else
+      val inner = parseExpr(0)
+      closeParen(saved, "expected )")
+      inner
+
+  def parseNestedBlock(): tree.Expr =
+    val block = parseBlock()
+    tree.Expr(block.pos, tree.ExprKind.Nested(block))
 
   def parseBinaryOp(kind: lexer.TokenKind): ops.BinaryOp = kind match
     case lexer.TokenKind.Plus => ops.BinaryOp.Add
@@ -177,6 +233,12 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
   def at(kind: lexer.TokenKind): Boolean = current().kind == kind
   def newlineStops(): Boolean = newlineEnds && current().newlineBefore
   def failHere(message: String): Nothing = errors.fail(current().position, message)
+  def returnEnds(): Boolean =
+    current().newlineBefore ||
+    at(lexer.TokenKind.RightBrace) ||
+    at(lexer.TokenKind.RightParen) ||
+    at(lexer.TokenKind.Comma) ||
+    at(lexer.TokenKind.Semicolon)
 
 // How tightly an infix operator binds; 0 means the token is not one.
 private def power(kind: lexer.TokenKind): Int = kind match
@@ -187,3 +249,20 @@ private def power(kind: lexer.TokenKind): Int = kind match
   case lexer.TokenKind.Plus | lexer.TokenKind.Minus => 8
   case lexer.TokenKind.Star | lexer.TokenKind.Slash | lexer.TokenKind.Percent => 9
   case _ => 0
+
+private def isAssignment(kind: lexer.TokenKind): Boolean =
+  kind == lexer.TokenKind.Equal || !assignmentOp(kind).isEmpty
+
+// The + of a +=. None for a plain =, and for any other token.
+private def assignmentOp(kind: lexer.TokenKind): Option[ops.BinaryOp] = kind match
+  case lexer.TokenKind.PlusEqual => Some(ops.BinaryOp.Add)
+  case lexer.TokenKind.MinusEqual => Some(ops.BinaryOp.Sub)
+  case lexer.TokenKind.StarEqual => Some(ops.BinaryOp.Mul)
+  case lexer.TokenKind.SlashEqual => Some(ops.BinaryOp.Div)
+  case lexer.TokenKind.PercentEqual => Some(ops.BinaryOp.Rem)
+  case lexer.TokenKind.LeftShiftEqual => Some(ops.BinaryOp.ShiftLeft)
+  case lexer.TokenKind.RightShiftEqual => Some(ops.BinaryOp.ShiftRight)
+  case lexer.TokenKind.AmpersandEqual => Some(ops.BinaryOp.BitAnd)
+  case lexer.TokenKind.CaretEqual => Some(ops.BinaryOp.BitXor)
+  case lexer.TokenKind.PipeEqual => Some(ops.BinaryOp.BitOr)
+  case _ => None
