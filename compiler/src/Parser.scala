@@ -4,7 +4,12 @@ import scala.collection.mutable.ArrayBuffer
 
 // How tightly an infix operator binds; 0 means the token is not one.
 private def power(kind: lexer.TokenKind): Int = kind match
-  case lexer.TokenKind.Plus => 1
+  case lexer.TokenKind.Pipe => 4
+  case lexer.TokenKind.Caret => 5
+  case lexer.TokenKind.Ampersand => 6
+  case lexer.TokenKind.LeftShift | lexer.TokenKind.RightShift => 7
+  case lexer.TokenKind.Plus | lexer.TokenKind.Minus => 8
+  case lexer.TokenKind.Star | lexer.TokenKind.Slash | lexer.TokenKind.Percent => 9
   case _ => 0
 
 private class Parser(tokens: ArrayBuffer[lexer.Token]):
@@ -112,7 +117,7 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
     while power(current().kind) > minPower && !newlineStops() do
       val op = advance()
       val right = parseExpr(power(op.kind))
-      left = tree.Expr(op.position, tree.ExprKind.Binary(ops.BinaryOp.Add, left, right))
+      left = tree.Expr(op.position, tree.ExprKind.Binary(parseBinaryOp(op.kind), left, right))
     left
 
   def parsePostfix(): tree.Expr =
@@ -152,6 +157,19 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
     val inner = parseExpr(0)
     closeParen(saved, "expected )")
     inner
+
+  def parseBinaryOp(kind: lexer.TokenKind): ops.BinaryOp = kind match
+    case lexer.TokenKind.Plus => ops.BinaryOp.Add
+    case lexer.TokenKind.Minus => ops.BinaryOp.Sub
+    case lexer.TokenKind.Star => ops.BinaryOp.Mul
+    case lexer.TokenKind.Slash => ops.BinaryOp.Div
+    case lexer.TokenKind.Percent => ops.BinaryOp.Rem
+    case lexer.TokenKind.LeftShift => ops.BinaryOp.ShiftLeft
+    case lexer.TokenKind.RightShift => ops.BinaryOp.ShiftRight
+    case lexer.TokenKind.Ampersand => ops.BinaryOp.BitAnd
+    case lexer.TokenKind.Pipe => ops.BinaryOp.BitOr
+    case lexer.TokenKind.Caret => ops.BinaryOp.BitXor
+    case _ => failHere("expected an operator")
 
 // Turns the tokens of one file, which end with Eof, into its syntax tree.
 def parse(tokens: ArrayBuffer[lexer.Token]): tree.Program =
