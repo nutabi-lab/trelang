@@ -1,5 +1,5 @@
 SCALA_CLI ?= scala-cli
-SOURCES := $(wildcard compiler/*.scala)
+SOURCES := compiler/project.scala $(wildcard compiler/src/*.scala)
 
 .PHONY: all unit lang test clean
 
