@@ -90,7 +90,7 @@ private class Checker(program: tree.Program, file: Int):
     // Not checkBlock: the body shares the parameters' scope.
     val body = checkBlockContents(function.body, returnType)
     // checkBlockContents has checked the value, so a type that does not fit means there is none.
-    if !fits(body.typeId, returnType) then failName(function.pos, "missing return value", function.name)
+    if !fits(body.typeId, returnType) then failName(function.pos, missingValue(returnType), function.name)
     typed.TypedFunction(function.name, signature.paramTypes.length, locals, returnType, body)
 
   def enterFunction(signature: Signature): Unit =
@@ -455,6 +455,10 @@ private class Checker(program: tree.Program, file: Int):
 
   def closeScope(): Unit =
     scopes.remove(scopes.length - 1)
+
+private def missingValue(returnType: Int): String =
+  if returnType == typed.neverType then "function must not end"
+  else "missing return value"
 
 private def isBuiltIn(name: String): Boolean =
   name == "print_int" || name == "panic" || name == "exit"

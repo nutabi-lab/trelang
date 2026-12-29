@@ -630,7 +630,7 @@ class CheckerTest extends munit.FunSuite:
     assertEquals(checkedBody("stop(); 1", "\nfn stop() -> never { stop() }"), "{ #3(); 1 }")
 
   test("a never function must not end"):
-    assertError(beforeMain("fn g() -> never { }"), 1, 4, "g")
+    assertError(beforeMain("fn g() -> never { }"), 1, 4, "function must not end: g")
     assertError(beforeMain("fn g() -> never { print_int(1) }"), 1, 19, "expected never, got unit")
     assertError(beforeMain("fn g() -> never { 1 }"), 1, 19, "expected never, got int")
     assertError(beforeMain("fn g() -> never { return }"), 1, 19, "expected never, got unit")
