@@ -211,6 +211,7 @@ class LexerTest extends munit.FunSuite:
   test("control characters in a string are errors"):
     assertEquals(errorAt("\"a\tb\""), errors.Pos(0, 1, 3))
     assertEquals(errorAt("\"a\u007f\""), errors.Pos(0, 1, 3))
+    assertEquals(errorAt("\"a\u001f\""), errors.Pos(0, 1, 3))
     assertEquals(errorMessage("\"\t\""), "control character in a string")
 
   test("the token after a string has the right position"):

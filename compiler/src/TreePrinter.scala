@@ -69,6 +69,15 @@ def printExpr(out: StringBuilder, expr: tree.Expr): Unit =
       out.append("return")
       printReturnValue(out, value)
 
+// With the same escapes as in the source.
+def printString(out: StringBuilder, value: String): Unit =
+  out.append("\"")
+  var i = 0
+  while i < value.length() do
+    printChar(out, value.charAt(i))
+    i += 1
+  out.append("\"")
+
 private def printFunction(out: StringBuilder, function: tree.FunctionDecl): Unit =
   out.append("fn ")
   out.append(function.name)
@@ -134,15 +143,6 @@ private def printElse(out: StringBuilder, otherwise: Option[tree.Expr]): Unit =
       out.append(" else ")
       printExpr(out, expr)
     case None =>
-
-// With the same escapes as in the source.
-private def printString(out: StringBuilder, value: String): Unit =
-  out.append("\"")
-  var i = 0
-  while i < value.length() do
-    printChar(out, value.charAt(i))
-    i += 1
-  out.append("\"")
 
 private def printChar(out: StringBuilder, char: Char): Unit =
   char match

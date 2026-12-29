@@ -84,9 +84,9 @@ private def printInstruction(
       printTemp(out, value)
       out.append(")")
     case ir.InstructionKind.Panic(message) =>
-      out.append("panic(\"")
-      out.append(message)
-      out.append("\")")
+      out.append("panic(")
+      treeprinter.printString(out, message)
+      out.append(")")
     case ir.InstructionKind.Exit(code) =>
       out.append("exit(")
       printTemp(out, code)

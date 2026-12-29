@@ -346,6 +346,7 @@ class ParserTest extends munit.FunSuite:
   test("strings"):
     assertEquals(grouped("panic(\"a\\n\\\"b\\\"\")"), "panic(\"a\\n\\\"b\\\"\")")
     assertEquals(grouped("\"\" == x"), "(\"\" == x)")
+    assertEquals(grouped("\"\\n\\t\\r\\\\\\\"\""), "\"\\n\\t\\r\\\\\\\"\"")
 
   test("incomplete ifs"):
     assertEquals(errorInFunction("if a"), (3, 1))
