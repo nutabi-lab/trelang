@@ -1,0 +1,5 @@
+// expect-panic: 4:10 division by zero
+fn main() -> int {
+    let zero = 0
+    if 1 / zero == 1 { 1 } else { 2 }
+}

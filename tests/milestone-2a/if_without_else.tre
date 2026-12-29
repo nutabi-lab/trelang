@@ -1,0 +1,10 @@
+// expect-stdout: 1
+// expect-stdout: 3
+fn main() -> int {
+    var x = 1
+    if x == 1 { print_int(x) }
+    if x == 2 { print_int(2) }
+    if x < 2 { x = 3 }
+    print_int(x)
+    0
+}

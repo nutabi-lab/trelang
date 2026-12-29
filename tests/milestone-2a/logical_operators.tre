@@ -1,0 +1,16 @@
+// expect-stdout: 1
+// expect-stdout: 0
+// expect-stdout: 1
+// expect-stdout: 0
+// expect-stdout: 1
+fn show(b: bool) { print_int(if b { 1 } else { 0 }) }
+
+fn main() -> int {
+    show(true && true)
+    show(true && false)
+    show(false || true)
+    show(!(false || true))
+    // && binds tighter than ||.
+    show(true || false && false)
+    0
+}

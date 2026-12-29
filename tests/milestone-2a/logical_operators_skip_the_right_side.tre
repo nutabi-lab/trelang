@@ -1,0 +1,17 @@
+// expect-stdout: 1
+// expect-stdout: 2
+fn yes(n: int) -> bool {
+    print_int(n)
+    true
+}
+
+fn main() -> int {
+    let zero = 0
+    let _ = false && yes(9)
+    let _ = true || yes(9)
+    let _ = true && yes(1)
+    let _ = false || yes(2)
+    // The division would panic.
+    if zero != 0 && 1 / zero == 1 { return 1 }
+    0
+}

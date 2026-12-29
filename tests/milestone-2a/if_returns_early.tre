@@ -1,0 +1,23 @@
+// expect-stdout: 0
+// expect-stdout: 1
+// expect-stdout: 24
+fn factorial(n: int) -> int {
+    if n < 0 { return 0 }
+    if n == 0 { return 1 }
+    n * factorial(n - 1)
+}
+
+fn both(c: bool) -> int {
+    if c {
+        return 1
+    } else {
+        return 2
+    }
+}
+
+fn main() -> int {
+    print_int(factorial(-1))
+    print_int(both(true))
+    print_int(factorial(4))
+    0
+}

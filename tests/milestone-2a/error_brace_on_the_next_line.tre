@@ -1,0 +1,5 @@
+// expect-error: 4:5 same line
+fn main() -> int {
+    if true
+    { 1 } else { 2 }
+}
