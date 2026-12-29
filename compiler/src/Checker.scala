@@ -17,7 +17,7 @@ private case class Signature(
 private enum Binding:
   case Local(index: Int)
   case Function(index: Int)
-  case PrintInt
+  case BuiltIn
 
 // No expected type.
 private val noType = -1
@@ -25,11 +25,13 @@ private val noType = -1
 private class Checker(program: tree.Program, file: Int):
   val functionIndexes = LinkedHashMap[String, Int]()
   val signatures = ArrayBuffer[Signature]()
-  // These three belong to the function being checked.
+  // These belong to the function being checked.
   var locals = ArrayBuffer[typed.LocalVar]()
   // Maps a name to its index in locals, innermost scope last.
   var scopes = ArrayBuffer[LinkedHashMap[String, Int]]()
   var returnType = noType
+  // One for each loop around the code being checked, innermost last: whether it has a break.
+  var loopBreaks = ArrayBuffer[Boolean]()
 
   // Functions may be used before they are declared, so all signatures come first.
   def checkProgram(): typed.TypedProgram =
@@ -57,7 +59,7 @@ private class Checker(program: tree.Program, file: Int):
     for param <- function.parameters do
       if paramNames.contains(param.name) then failName(param.pos, "duplicate parameter", param.name)
       paramNames.append(param.name)
-      paramTypes.append(typeId(param.paramType))
+      paramTypes.append(valueTypeId(param.paramType))
     Signature(paramNames, paramTypes, returnTypeOf(function))
 
   def returnTypeOf(function: tree.FunctionDecl): Int = function.returnType match
@@ -95,6 +97,7 @@ private class Checker(program: tree.Program, file: Int):
     locals = ArrayBuffer[typed.LocalVar]()
     scopes = ArrayBuffer[LinkedHashMap[String, Int]]()
     returnType = signature.returnType
+    loopBreaks = ArrayBuffer[Boolean]()
     openScope()
     for i <- 0 until signature.paramNames.length do
       declareLocal(signature.paramNames(i), signature.paramTypes(i), false)
@@ -177,7 +180,7 @@ private class Checker(program: tree.Program, file: Int):
     typed.TypedStmt(pos, typed.TypedStmtKind.Assign(local, None, checked))
 
   def declaredTypeId(declaredType: Option[tree.TypeName]): Int = declaredType match
-    case Some(typeName) => typeId(typeName)
+    case Some(typeName) => valueTypeId(typeName)
     case None => noType
 
   def checkAssign(
@@ -202,7 +205,7 @@ private class Checker(program: tree.Program, file: Int):
     case Binding.Local(index) =>
       if !locals(index).mutable then failName(pos, "cannot assign to a let or parameter", name)
       index
-    case Binding.Function(_) | Binding.PrintInt => failName(pos, "cannot assign to a function", name)
+    case Binding.Function(_) | Binding.BuiltIn => failName(pos, "cannot assign to a function", name)
 
   // Expressions
 
@@ -210,6 +213,8 @@ private class Checker(program: tree.Program, file: Int):
   def checkExpr(expr: tree.Expr, expected: Int): typed.TypedExpr = expr.kind match
     case tree.ExprKind.IntLiteral(text) => checkIntLiteral(expr.pos, text)
     case tree.ExprKind.BoolLiteral(value) => boolValue(expr.pos, value)
+    case tree.ExprKind.StringLiteral(_) =>
+      errors.fail(expr.pos, "a string is only allowed as the argument of panic")
     case tree.ExprKind.Unit => unitValue(expr.pos)
     case tree.ExprKind.Name(name) => checkName(expr.pos, name)
     case tree.ExprKind.Negate(operand) =>
@@ -222,8 +227,10 @@ private class Checker(program: tree.Program, file: Int):
     case tree.ExprKind.Nested(block) => checkBlock(block, expected)
     case tree.ExprKind.If(condition, body, otherwise) =>
       checkIf(expr.pos, condition, body, otherwise, expected)
+    case tree.ExprKind.While(condition, body) => checkWhile(expr.pos, condition, body)
     case tree.ExprKind.Return(value) => checkReturn(expr.pos, value)
-    case _ => errors.fail(expr.pos, "not supported yet")
+    case tree.ExprKind.Break => checkBreak(expr.pos)
+    case tree.ExprKind.Continue => checkContinue(expr.pos)
 
   def checkExprOfType(expr: tree.Expr, expected: Int): typed.TypedExpr =
     val checked = checkExpr(expr, expected)
@@ -241,7 +248,7 @@ private class Checker(program: tree.Program, file: Int):
   def checkName(pos: errors.Pos, name: String): typed.TypedExpr = lookup(pos, name) match
     case Binding.Local(index) =>
       typed.TypedExpr(pos, locals(index).typeId, typed.TypedExprKind.Local(index))
-    case Binding.Function(_) | Binding.PrintInt => failName(pos, "function is not a value", name)
+    case Binding.Function(_) | Binding.BuiltIn => failName(pos, "function is not a value", name)
 
   // Operators
 
@@ -331,13 +338,33 @@ private class Checker(program: tree.Program, file: Int):
     val ifType = if firstIsNever then second.typeId else first.typeId
     typed.TypedExpr(pos, ifType, typed.TypedExprKind.If(condition, first, second))
 
+  // Loops
+
+  def checkWhile(pos: errors.Pos, condition: tree.Expr, body: tree.Block): typed.TypedExpr =
+    // Before the loop is entered: a break in the condition belongs to the loop outside.
+    val checkedCondition = checkExprOfType(condition, typed.boolType)
+    loopBreaks.append(false)
+    val checkedBody = checkExprOfType(tree.Expr(body.pos, tree.ExprKind.Nested(body)), typed.unitType)
+    val hasBreak = loopBreaks.remove(loopBreaks.length - 1)
+    val whileType = if isTrueLiteral(condition) && !hasBreak then typed.neverType else typed.unitType
+    typed.TypedExpr(pos, whileType, typed.TypedExprKind.While(checkedCondition, checkedBody))
+
+  def checkBreak(pos: errors.Pos): typed.TypedExpr =
+    if loopBreaks.isEmpty then errors.fail(pos, "break outside a loop")
+    loopBreaks(loopBreaks.length - 1) = true
+    typed.TypedExpr(pos, typed.neverType, typed.TypedExprKind.Break)
+
+  def checkContinue(pos: errors.Pos): typed.TypedExpr =
+    if loopBreaks.isEmpty then errors.fail(pos, "continue outside a loop")
+    typed.TypedExpr(pos, typed.neverType, typed.TypedExprKind.Continue)
+
   // Calls
 
   def checkCall(pos: errors.Pos, callee: tree.Expr, arguments: ArrayBuffer[tree.Expr]): typed.TypedExpr =
     val name = calleeName(callee)
     lookup(callee.pos, name) match
       case Binding.Function(index) => checkFunctionCall(pos, name, index, arguments)
-      case Binding.PrintInt => checkPrintInt(pos, name, arguments)
+      case Binding.BuiltIn => checkBuiltInCall(pos, name, arguments)
       case Binding.Local(_) => failName(callee.pos, "variable cannot be called", name)
 
   def calleeName(callee: tree.Expr): String = callee.kind match
@@ -355,10 +382,25 @@ private class Checker(program: tree.Program, file: Int):
     val checkedArguments = checkArguments(arguments, signature.paramTypes)
     typed.TypedExpr(pos, signature.returnType, typed.TypedExprKind.Call(index, checkedArguments))
 
-  def checkPrintInt(pos: errors.Pos, name: String, arguments: ArrayBuffer[tree.Expr]): typed.TypedExpr =
+  // Every built-in takes one argument.
+  def checkBuiltInCall(pos: errors.Pos, name: String, arguments: ArrayBuffer[tree.Expr]): typed.TypedExpr =
     checkArgumentCount(pos, name, arguments, 1)
-    val value = checkExprOfType(arguments(0), typed.intType)
+    if name == "panic" then checkPanic(pos, arguments(0))
+    else if name == "exit" then checkExit(pos, arguments(0))
+    else checkPrintInt(pos, arguments(0))
+
+  def checkPrintInt(pos: errors.Pos, argument: tree.Expr): typed.TypedExpr =
+    val value = checkExprOfType(argument, typed.intType)
     typed.TypedExpr(pos, typed.unitType, typed.TypedExprKind.PrintInt(value))
+
+  def checkPanic(pos: errors.Pos, argument: tree.Expr): typed.TypedExpr = argument.kind match
+    case tree.ExprKind.StringLiteral(message) =>
+      typed.TypedExpr(pos, typed.neverType, typed.TypedExprKind.Panic(message))
+    case _ => errors.fail(argument.pos, "panic takes a string literal")
+
+  def checkExit(pos: errors.Pos, argument: tree.Expr): typed.TypedExpr =
+    val code = checkExprOfType(argument, typed.intType)
+    typed.TypedExpr(pos, typed.neverType, typed.TypedExprKind.Exit(code))
 
   def checkArgumentCount(
     pos: errors.Pos,
@@ -393,7 +435,7 @@ private class Checker(program: tree.Program, file: Int):
     val scope = scopeOf(name)
     if scope >= 0 then Binding.Local(scopes(scope)(name))
     else if functionIndexes.contains(name) then Binding.Function(functionIndexes(name))
-    else if isBuiltIn(name) then Binding.PrintInt
+    else if isBuiltIn(name) then Binding.BuiltIn
     else failName(pos, "undefined name", name)
 
   // The innermost scope that has the name, or -1.
@@ -414,7 +456,12 @@ private class Checker(program: tree.Program, file: Int):
   def closeScope(): Unit =
     scopes.remove(scopes.length - 1)
 
-private def isBuiltIn(name: String): Boolean = name == "print_int"
+private def isBuiltIn(name: String): Boolean =
+  name == "print_int" || name == "panic" || name == "exit"
+
+private def isTrueLiteral(expr: tree.Expr): Boolean = expr.kind match
+  case tree.ExprKind.BoolLiteral(value) => value
+  case _ => false
 
 private def boolValue(pos: errors.Pos, value: Boolean): typed.TypedExpr =
   typed.TypedExpr(pos, typed.boolType, typed.TypedExprKind.BoolLiteral(value))
@@ -442,10 +489,17 @@ private def mismatch(expected: Int, actual: Int): String =
 private def failName(pos: errors.Pos, message: String, name: String): Nothing =
   errors.fail(pos, message + ": " + name)
 
+// The type of a parameter or variable, which holds a value, so it cannot be never.
+private def valueTypeId(typeName: tree.TypeName): Int =
+  val id = typeId(typeName)
+  if id == typed.neverType then errors.fail(typeName.pos, "only a return type can be never")
+  id
+
 private def typeId(typeName: tree.TypeName): Int = typeName.name match
   case "int" => typed.intType
   case "unit" => typed.unitType
   case "bool" => typed.boolType
+  case "never" => typed.neverType
   case _ => failName(typeName.pos, "undefined type", typeName.name)
 
 private def parseInt(pos: errors.Pos, text: String): Long =

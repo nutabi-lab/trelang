@@ -42,7 +42,12 @@ class CheckerTest extends munit.FunSuite:
     case typed.TypedExprKind.PrintInt(value) => "print_int(" + shown(value) + ")"
     case typed.TypedExprKind.Block(statements, value) =>
       (statements.map(shownStmt) :+ shown(value)).mkString("{ ", "; ", " }")
+    case typed.TypedExprKind.Panic(message) => "panic(" + message + ")"
+    case typed.TypedExprKind.Exit(code) => "exit(" + shown(code) + ")"
+    case typed.TypedExprKind.While(condition, body) => "while " + shown(condition) + " " + shown(body)
     case typed.TypedExprKind.Return(value) => "return " + shown(value)
+    case typed.TypedExprKind.Break => "break"
+    case typed.TypedExprKind.Continue => "continue"
 
   def shownStmt(stmt: typed.TypedStmt): String = stmt.kind match
     case typed.TypedStmtKind.Assign(local, op, value) =>
@@ -257,8 +262,8 @@ class CheckerTest extends munit.FunSuite:
   def inFunction(body: String): String =
     "fn f(a: int) {\n" + body + "\n}\nfn one() -> int { return 1 }\nfn main() -> int { return 0 }"
 
-  def checkedBody(body: String): String =
-    shownBody(checkSource(inFunction(body)).functions(0))
+  def checkedBody(body: String, others: String = ""): String =
+    shownBody(checkSource(inFunction(body) + others).functions(0))
 
   def assertBodyError(body: String, line: Int, column: Int, text: String = "")(using munit.Location): Unit =
     assertError(inFunction(body), line, column, text)
@@ -561,6 +566,115 @@ class CheckerTest extends munit.FunSuite:
     assertBodyError("if true { let x = 1 } else { print_int(x) }", 2, 40, "x")
     assertEquals(checkedBody("if true { let x = 1 } else { let x = 2 }"),
       "{ if true { $1 = 1; () } else { $2 = 2; () } }")
+
+  // Loops
+
+  test("a while is a unit"):
+    assertEquals(checkedBody("var i = 0\nwhile i < a { i += 1 }"), "{ $1 = 0; while ($1 < $0) { $1 += 1; () } }")
+    val value = variableValue("while a == 1 { }")
+    assertEquals(value.typeId, typed.unitType)
+    assertEquals(place(value.pos), (2, 9))
+    assertBodyError("let x: int = while a == 1 { }", 2, 14, "expected int, got unit")
+
+  test("the condition of a while is a bool and its body a unit"):
+    assertBodyError("while a { }", 2, 7, "expected bool, got int")
+    assertBodyError("while true { 1 }", 2, 14, "expected unit, got int")
+    assertBodyError("while true { a }", 2, 14, "expected unit, got int")
+
+  test("while true without a break is never"):
+    assertEquals(checkedBody("while true { }; 1"), "{ while true { () }; 1 }")
+    assertEquals(shownBody(checkSource(beforeMain("fn g() -> int { while true { return 1 } }")).functions(0)),
+      "{ while true { return 1 } }")
+    assertEquals(shownBody(checkSource(beforeMain("fn g() -> int { while (true) { continue } }")).functions(0)),
+      "{ while true { continue } }")
+    assertBodyError("let x = while true { }", 2, 9)
+
+  test("only the literal true makes a loop endless"):
+    assertError(beforeMain("fn g() -> int { while !false { } }"), 1, 17, "expected int, got unit")
+    assertError(beforeMain("fn g() -> int { while 1 == 1 { } }"), 1, 17, "expected int, got unit")
+
+  test("any break of the loop makes it a unit"):
+    assertError(beforeMain("fn g() -> int { while true { break } }"), 1, 17, "expected int, got unit")
+    assertError(beforeMain("fn g() -> int { while true { return 1; break } }"), 1, 17, "expected int, got unit")
+    assertError(beforeMain("fn g() -> int { while true { if false { { break } } } }"), 1, 17, "expected int, got unit")
+
+  test("the break of an inner loop does not end the outer one"):
+    assertEquals(checkSource(beforeMain("fn g() -> int { while true { while true { break } } }")).functions(0).body.typeId,
+      typed.neverType)
+    // The outer loop has its break after the inner loop.
+    assertError(beforeMain("fn g() -> int { while true { while true { }; break } }"), 1, 17, "expected int, got unit")
+
+  test("a break in a condition belongs to the loop outside"):
+    assertError(beforeMain("fn g() -> int { while true { while break { } } }"), 1, 17, "expected int, got unit")
+    assertBodyError("while (break) { }", 2, 8, "break")
+
+  test("break and continue are never"):
+    assertEquals(checkedBody("while a == 1 { let x: int = break; continue; 1 }"),
+      "{ while ($0 == 1) { $1 = break; continue; 1 } }")
+    assertEquals(checkedBody("while true { let x = if a == 1 { break } else { 2 } }"),
+      "{ while true { $1 = if ($0 == 1) { break } else { 2 }; () } }")
+
+  test("break and continue need a loop"):
+    assertBodyError("break", 2, 1, "break outside a loop")
+    assertBodyError("while a == 1 { }; continue", 2, 19, "continue outside a loop")
+    assertBodyError("if true { break }", 2, 11, "break outside a loop")
+
+  // never, panic and exit
+
+  test("a function may return never"):
+    val f = checkSource(beforeMain("fn g() -> never { g() }")).functions(0)
+    assertEquals(f.returnType, typed.neverType)
+    assertEquals(shownBody(f), "{ #0() }")
+    assertEquals(shownBody(checkSource("fn g() -> never { while true { } }\nfn main() -> int { g() }").functions(1)),
+      "{ #0() }")
+    assertEquals(checkedBody("stop(); 1", "\nfn stop() -> never { stop() }"), "{ #3(); 1 }")
+
+  test("a never function must not end"):
+    assertError(beforeMain("fn g() -> never { }"), 1, 4, "g")
+    assertError(beforeMain("fn g() -> never { print_int(1) }"), 1, 19, "expected never, got unit")
+    assertError(beforeMain("fn g() -> never { 1 }"), 1, 19, "expected never, got int")
+    assertError(beforeMain("fn g() -> never { return }"), 1, 19, "expected never, got unit")
+    assertError(beforeMain("fn g(c: bool) -> never { if c { g(c) } }"), 1, 26, "expected never, got unit")
+    assertEquals(shownBody(checkSource(beforeMain("fn g() -> never { return g() }")).functions(0)), "{ return #0() }")
+
+  test("main cannot be a never"):
+    assertError("fn main() -> never { while true { } }", 1, 4, "main")
+
+  test("panic takes a string literal and is never"):
+    val call = lastValue(checkSource(inFunction("  panic(\"a b\")")).functions(0))
+    assertEquals(shown(call), "panic(a b)")
+    assertEquals(call.typeId, typed.neverType)
+    assertEquals(place(call.pos), (2, 3))
+    assertBodyError("panic(1)", 2, 7, "string literal")
+    assertBodyError("panic({ \"a\" })", 2, 7, "string literal")
+    assertBodyError("panic(missing)", 2, 7, "string literal")
+    assertBodyError("panic()", 2, 1, "panic")
+    assertBodyError("panic(\"a\", \"b\")", 2, 1, "panic")
+
+  test("panic fits wherever a value is expected"):
+    assertEquals(shown(mainValue("if one() < 0 { panic(\"x\") } else { 1 }", one)),
+      "if (#1() < 0) { panic(x) } else { 1 }")
+    assertEquals(variableValue("panic(\"x\") == 1").typeId, typed.boolType)
+
+  test("strings are errors anywhere else"):
+    assertBodyError("let x = \"a\"", 2, 9, "string")
+    assertBodyError("print_int(\"a\")", 2, 11, "string")
+    assertBodyError("\"a\"; ()", 2, 1, "string")
+    assertBodyError("let x = a == \"a\"", 2, 14, "string")
+
+  test("exit takes an int and is never"):
+    val call = lastValue(checkSource(inFunction("exit(a + 1)")).functions(0))
+    assertEquals(shown(call), "exit(($0 + 1))")
+    assertEquals(call.typeId, typed.neverType)
+    assertBodyError("exit(true)", 2, 6, "expected int, got bool")
+    assertBodyError("exit()", 2, 1, "exit")
+
+  test("panic and exit are built in, like print_int"):
+    for name <- List("panic", "exit") do
+      assertError(beforeMain("fn " + name + "() { }"), 1, 4, name)
+      assertBodyError("let x = " + name, 2, 9, name)
+      assertBodyError(name + " = 1", 2, 1, name)
+      assertEquals(checkedBody("let " + name + " = 1; let x = " + name), "{ $1 = 1; $2 = $1; () }")
 
   // Return types
 
