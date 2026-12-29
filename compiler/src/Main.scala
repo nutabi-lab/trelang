@@ -4,20 +4,27 @@ import java.io.IOException
 import java.nio.charset.StandardCharsets.{ISO_8859_1, UTF_8}
 import java.nio.file.{Files, Path}
 
-// Usage: trec FILE.tre
-// Prints C to stdout. Errors go to stderr, with exit code 1.
+// Usage: trec [--dump-ast | --dump-ir] FILE.tre
+// Prints C to stdout, or the syntax tree or the IR. Errors go to stderr, with exit code 1.
 @main def trec(args: String*): Unit =
-  if args.length != 1 then stop("usage: trec FILE.tre", 2)
-  val path = args(0)
+  if args.length != 1 && args.length != 2 then usage()
+  val option = if args.length == 2 then args(0) else ""
+  if option != "" && option != "--dump-ast" && option != "--dump-ir" then usage()
+  val path = args(args.length - 1)
   val shownPath = bytePath(path)
   val source = readSource(path)
   try
-    val c = compiler.compile(source, shownPath)
-    System.out.write(c.getBytes(ISO_8859_1))
+    val output =
+      if option == "--dump-ast" then compiler.dumpAst(source)
+      else if option == "--dump-ir" then compiler.dumpIr(source)
+      else compiler.compile(source, shownPath)
+    System.out.write(output.getBytes(ISO_8859_1))
     // Flushes too. System.out reports a failed write in no other way.
     if System.out.checkError() then stop("error: cannot write the output", 2)
   catch
     case e: errors.CompileError => stop(formatError(shownPath, e), 1)
+
+private def usage(): Nothing = stop("usage: trec [--dump-ast | --dump-ir] FILE.tre", 2)
 
 // ISO-8859-1 maps every byte to one character, so positions count bytes.
 private def readSource(path: String): String =

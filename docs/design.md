@@ -146,7 +146,7 @@ Strictly left to right. Reading a variable, field or element copies it at that p
 - The compiler prints C to stdout; the `tre` script runs clang.
 - Every position stores a file number, line and byte column, starting at 1.
 - It stops at the first error, printed as `path:line:column: error: message`; from milestone 2b also the source line and a caret. One function, `fail(pos, message) -> never`, does this.
-- `--dump-tokens`, `--dump-ast` and `--dump-ir` are to be added well before the port, so it can be compared stage by stage.
+- `--dump-ast` and `--dump-ir` print the syntax tree and the IR instead of C. `--dump-tokens` is to be added well before the port, so it can be compared stage by stage.
 - Output is deterministic.
 - The Scala code follows [portable-scala.md](portable-scala.md).
 
