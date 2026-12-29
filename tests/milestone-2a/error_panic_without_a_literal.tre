@@ -1,0 +1,4 @@
+// expect-error: 3:11 string literal
+fn main() -> int {
+    panic(1)
+}

@@ -1,0 +1,12 @@
+// expect-stdout: 1
+// expect-exit: 7
+fn stop(code: int) -> never {
+    print_int(1)
+    exit(code)
+}
+
+fn main() -> int {
+    stop(7)
+    print_int(2)
+    0
+}

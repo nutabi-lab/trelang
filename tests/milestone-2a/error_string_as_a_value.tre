@@ -1,0 +1,5 @@
+// expect-error: 3:13 string
+fn main() -> int {
+    let s = "text"
+    0
+}

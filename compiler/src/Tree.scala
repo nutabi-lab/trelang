@@ -6,7 +6,7 @@ import scala.collection.mutable.ArrayBuffer
 // Each pos is where the checker reports an error about that node.
 
 // pos is the operator of a Binary, And or Or, the callee's pos for a Call, and otherwise the first
-// character: the keyword of a Return or If, and the { of a block.
+// character: the keyword of a Return, If, While, Break or Continue, and the { of a block.
 case class Expr(pos: errors.Pos, kind: ExprKind)
 
 enum ExprKind:
@@ -14,6 +14,8 @@ enum ExprKind:
   // Includes a - directly before the number.
   case IntLiteral(text: String)
   case BoolLiteral(value: Boolean)
+  // The value, one character per byte. Only the argument of panic may be one so far.
+  case StringLiteral(value: String)
   // The value ().
   case Unit
   case Name(name: String)
@@ -26,7 +28,10 @@ enum ExprKind:
   case Nested(block: Block)
   // otherwise is a Nested or, for an else if, another If.
   case If(condition: Expr, body: Block, otherwise: Option[Expr])
+  case While(condition: Expr, body: Block)
   case Return(value: Option[Expr])
+  case Break
+  case Continue
 
 // pos is the {. If the last statement is an Expression, it is the block's value.
 case class Block(pos: errors.Pos, statements: ArrayBuffer[Stmt])

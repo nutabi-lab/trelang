@@ -1,0 +1,5 @@
+// expect-error: 3:15 continue outside a loop
+fn main() -> int {
+    if true { continue }
+    0
+}

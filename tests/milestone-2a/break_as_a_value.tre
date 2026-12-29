@@ -1,0 +1,10 @@
+// expect-exit: 6
+fn main() -> int {
+    var sum = 0
+    var i = 0
+    while true {
+        i += 1
+        sum += if i > 3 { break } else { i }
+    }
+    sum
+}

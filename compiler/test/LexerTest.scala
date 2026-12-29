@@ -137,12 +137,13 @@ class LexerTest extends munit.FunSuite:
 
   test("keywords"):
     assertEquals(
-      kinds("fn return let var if else true false"),
+      kinds("fn return let var if else true false while break continue"),
       List(
         lexer.TokenKind.Fn, lexer.TokenKind.Return,
         lexer.TokenKind.Let, lexer.TokenKind.Var,
         lexer.TokenKind.If, lexer.TokenKind.Else,
         lexer.TokenKind.True, lexer.TokenKind.False,
+        lexer.TokenKind.While, lexer.TokenKind.Break, lexer.TokenKind.Continue,
         lexer.TokenKind.Eof
       )
     )
@@ -178,6 +179,43 @@ class LexerTest extends munit.FunSuite:
     )
     assertEquals(texts("0 42 9223372036854775808"),
       List("0", "42", "9223372036854775808", ""))
+
+  test("strings hold their value"):
+    assertEquals(kinds("\"a b\""), List(lexer.TokenKind.String, lexer.TokenKind.Eof))
+    assertEquals(texts("\"a b\" \"\"x"), List("a b", "", "x", ""))
+    assertEquals(texts("\"// no comment\""), List("// no comment", ""))
+
+  test("escapes in strings"):
+    assertEquals(texts("\"\\n\\t\\r\\\\\\\"\\'\""), List("\n\t\r\\\"'", ""))
+    assertEquals(texts("\"a\\\\n\""), List("a\\n", ""))
+    assertEquals(texts("\"it's\""), List("it's", ""))
+
+  test("a string may contain bytes outside ASCII"):
+    assertEquals(texts("\"caf\u00c3\u00a9\""), List("caf\u00c3\u00a9", ""))
+
+  test("unknown escapes are errors at the backslash"):
+    assertEquals(errorAt("\"ab\\x\""), errors.Pos(0, 1, 4))
+    assertEquals(errorAt("\"\\0\""), errors.Pos(0, 1, 2))
+    assertEquals(errorMessage("\"\\0\""), "unknown escape")
+
+  test("a string that is not closed is an error at its start"):
+    assertEquals(errorAt("a \"bc"), errors.Pos(0, 1, 3))
+    assertEquals(errorAt("a \"bc\n\""), errors.Pos(0, 1, 3))
+    assertEquals(errorAt("\"\\\""), errors.Pos(0, 1, 1))
+    assertEquals(errorAt("\"\\"), errors.Pos(0, 1, 1))
+    assertEquals(errorAt("\"a\\\n\""), errors.Pos(0, 1, 1))
+    assertEquals(errorMessage("\"a"), "string is not closed")
+    assertEquals(errorMessage("\"a\r\n"), "string is not closed")
+    assertEquals(errorMessage("\"a\rb\""), "control character in a string")
+
+  test("control characters in a string are errors"):
+    assertEquals(errorAt("\"a\tb\""), errors.Pos(0, 1, 3))
+    assertEquals(errorAt("\"a\u007f\""), errors.Pos(0, 1, 3))
+    assertEquals(errorAt("\"a\u001f\""), errors.Pos(0, 1, 3))
+    assertEquals(errorMessage("\"\t\""), "control character in a string")
+
+  test("the token after a string has the right position"):
+    assertEquals(places("\"a\\n\" b"), List((1, 1), (1, 7), (1, 8)))
 
   test("tokens need no spaces between them"):
     assertEquals(texts("add(a,1+b)"),

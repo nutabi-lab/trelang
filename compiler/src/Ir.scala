@@ -15,6 +15,9 @@ enum InstructionKind:
   // function is an index into Program.functions.
   case Call(target: Int, function: Int, arguments: ArrayBuffer[Int])
   case PrintInt(value: Int)
+  // Neither goes on to the next instruction. code is a temporary.
+  case Panic(message: String)
+  case Exit(code: Int)
 
 // pos is where a panic is reported.
 case class Instruction(pos: errors.Pos, kind: InstructionKind)
@@ -25,6 +28,8 @@ enum Terminator:
   case Jump(label: Int)
   // condition is a temporary.
   case Branch(condition: Int, thenLabel: Int, elseLabel: Int)
+  // After a Panic, an Exit or a call to a function that returns never.
+  case Unreachable
 
 // Labels are unique in a function, but may have gaps.
 case class Block(label: Int, instructions: ArrayBuffer[Instruction], terminator: Terminator)

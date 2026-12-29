@@ -1,0 +1,16 @@
+// expect-stdout: 3628800
+fn factorial(n: int) -> int {
+    if n < 0 { panic("negative") }
+    var result = 1
+    var i = 2
+    while i <= n {
+        result *= i
+        i += 1
+    }
+    result
+}
+
+fn main() -> int {
+    print_int(factorial(10))
+    0
+}

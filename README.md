@@ -2,7 +2,7 @@
 
 A small, statically typed, compiled programming language, built for fun. The goal is a compiler written in `tre` itself, and then using the language for real command-line tools.
 
-> **Status:** milestone 1 is done and milestone 2 has begun: the compiler builds programs made of functions, variables, blocks, `if`, `bool`, and `int` with all its operators. Everything below may change.
+> **Status:** milestone 1 is done and milestone 2 has begun: the compiler builds programs made of functions, variables, blocks, `if`, `while`, `bool`, and `int` with all its operators. Everything below may change.
 
 ## A taste
 
@@ -25,17 +25,22 @@ Save it as `add.tre` and run it:
 echo $?    # 42
 ```
 
-`main` returns the exit code, from 0 to 255. Newer parts of the language are variables, `if`, and `print_int`, the only way to print so far. Blocks and `if` have values, so the last expression of a function is its result:
+`main` returns the exit code, from 0 to 255. Newer parts of the language are variables, `if`, loops, and `print_int`, the only way to print so far. Blocks and `if` have values, so the last expression of a function is its result:
 
 ```
 fn factorial(n: int) -> int {
-    if n < 2 { 1 } else { n * factorial(n - 1) }
+    if n < 0 { panic("negative") }
+    var result = 1
+    var i = 2
+    while i <= n {
+        result *= i
+        i += 1
+    }
+    result
 }
 
 fn main() -> int {
-    var total = 0
-    total += factorial(5)
-    print_int(total)    // 120
+    print_int(factorial(10))    // 3628800
     0
 }
 ```
@@ -51,6 +56,8 @@ A program that goes wrong while running, for example because a sum does not fit 
 ```
 add.tre:2:14: panic: integer overflow
 ```
+
+A program can stop itself in the same way with `panic("message")`, or end with a code of its own with `exit(code)`.
 
 ## Planned design
 

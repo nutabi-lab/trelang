@@ -226,6 +226,37 @@ class CGenTest extends munit.FunSuite:
     val c = generated("fn main() -> int { if true { 1 } else { 2 } }")
     assert(c.contains("\nb1:\n    "), c)
 
+  test("panic and exit call the runtime with their position"):
+    val c = generated("fn main() -> int {\nif true { panic(\"no\") }\nexit(3)\n}")
+    assert(linesOf(c).containsSlice(List("rt_panic(\"a.tre\", 2, 11, \"no\");", "__builtin_unreachable();")), c)
+    assert(linesOf(c).containsSlice(List("rt_exit(\"a.tre\", 3, 1, t4);", "__builtin_unreachable();")), c)
+
+  test("the message of a panic is escaped like a path"):
+    val c = generated("fn main() -> int { panic(\"a\\n\\\"??/\\\\\u00c3\") }")
+    assert(c.contains("\"a\\012\\042\\077\\077/\\134\\303\""), c)
+
+  test("a never function is declared with one byte"):
+    val c = generated("fn f() -> never { while true { } }\nfn main() -> int { f() }")
+    assert(linesOf(c).contains("uint8_t tre_f(void);"), c)
+    assert(linesOf(c).containsSlice(List("t0 = tre_f();", "__builtin_unreachable();")), c)
+
+  test("a loop jumps back to its condition"):
+    val c = generated("fn f(c: bool) { while c { } }\nfn main() -> int { 0 }")
+    val body = linesOf(c).dropWhile(_ != "goto b1;").takeWhile(_ != "}")
+    assertEquals(body, linesOf("""
+          goto b1;
+      b1:
+          if (t0)
+              goto b2;
+          goto b3;
+      b2:
+          t1 = 0;
+          goto b1;
+      b3:
+          t2 = 0;
+          return t2;
+    """))
+
   test("a panic names the file its position belongs to"):
     val source = "fn main() -> int { return 1 + 2 }"
     val program = lower.lower(checker.check(parser.parse(lexer.lex(source, 1)), 1))

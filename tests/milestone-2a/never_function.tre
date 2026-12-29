@@ -1,0 +1,10 @@
+// expect-panic: 3:5 always
+fn fail() -> never {
+    panic("always")
+}
+
+fn pick(c: bool) -> int {
+    if c { 1 } else { fail() }
+}
+
+fn main() -> int { pick(true) + pick(false) }

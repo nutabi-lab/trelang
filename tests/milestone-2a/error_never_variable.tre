@@ -1,0 +1,4 @@
+// expect-error: 3:12 never
+fn main() -> int {
+    let x: never = return 1
+}

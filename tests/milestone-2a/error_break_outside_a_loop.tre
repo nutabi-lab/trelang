@@ -1,0 +1,5 @@
+// expect-error: 4:5 break outside a loop
+fn main() -> int {
+    while true { return 1 }
+    break
+}

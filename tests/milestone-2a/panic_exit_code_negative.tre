@@ -1,0 +1,5 @@
+// expect-panic: 4:5 exit code
+fn main() -> int {
+    let code = -1
+    exit(code)
+}
