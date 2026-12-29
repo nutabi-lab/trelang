@@ -23,13 +23,17 @@ private def typeId(typeName: tree.TypeName): Int = typeName.name match
   case _ => failName(typeName.pos, "undefined type", typeName.name)
 
 private def parseInt(pos: errors.Pos, text: String): Long =
+  val start = if text(0) == '-' then 1 else 0
+  val failMessage = if start == 0 then "number too large" else "number too small"
   var value = 0L
-  for char <- text do
-    val digit = char - '0'
+  for idx <- start until text.length() do
+    val digit = text(idx) - '0'
     // Checked before the multiplication, which could overflow.
-    if value > (Long.MaxValue - digit) / 10 then failName(pos, "number too large", text)
-    value = value * 10 + digit
-  value
+    if value < (Long.MinValue + digit) / 10 then failName(pos, failMessage, text)
+    value = value * 10 - digit
+  if start == 1 then value
+  else if value == Long.MinValue then failName(pos, failMessage, text)
+  else -value
 
 private class Checker(program: tree.Program, file: Int):
   val functionIndexes = LinkedHashMap[String, Int]()
@@ -118,7 +122,10 @@ private class Checker(program: tree.Program, file: Int):
   def checkExpr(expr: tree.Expr): typed.TypedExpr = expr.kind match
     case tree.ExprKind.IntLiteral(text) => checkIntLiteral(expr.pos, text)
     case tree.ExprKind.Name(name) => checkName(expr.pos, name)
-    case tree.ExprKind.Add(left, right) => checkAdd(expr.pos, left, right)
+    case tree.ExprKind.Negate(operand) =>
+      checkBinary(expr.pos, ops.BinaryOp.Sub, tree.Expr(expr.pos, tree.ExprKind.IntLiteral("0")), operand)
+    case tree.ExprKind.Binary(op, left, right) =>
+      checkBinary(expr.pos, op, left, right)
     case tree.ExprKind.Call(callee, arguments) => checkCall(expr.pos, callee, arguments)
 
   // Cannot fail while int is the only type.
@@ -134,10 +141,10 @@ private class Checker(program: tree.Program, file: Int):
     case Binding.Local(index) => typed.TypedExpr(pos, localTypes(index), typed.TypedExprKind.Local(index))
     case Binding.Function(_) => failName(pos, "function is not a value", name)
 
-  def checkAdd(pos: errors.Pos, left: tree.Expr, right: tree.Expr): typed.TypedExpr =
+  def checkBinary(pos: errors.Pos, op: ops.BinaryOp, left: tree.Expr, right: tree.Expr): typed.TypedExpr =
     val checkedLeft = checkExprOfType(left, typed.intType)
     val checkedRight = checkExprOfType(right, typed.intType)
-    typed.TypedExpr(pos, typed.intType, typed.TypedExprKind.Add(checkedLeft, checkedRight))
+    typed.TypedExpr(pos, typed.intType, typed.TypedExprKind.Binary(op, checkedLeft, checkedRight))
 
   def checkCall(pos: errors.Pos, callee: tree.Expr, arguments: ArrayBuffer[tree.Expr]): typed.TypedExpr =
     val name = calleeName(callee)

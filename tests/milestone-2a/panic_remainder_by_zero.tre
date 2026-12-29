@@ -1,0 +1,8 @@
+// expect-panic: 3:14 division by zero
+fn f(a: int, b: int) -> int {
+    return a % b
+}
+
+fn main() -> int {
+    return f(1, 0)
+}

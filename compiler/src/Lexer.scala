@@ -8,7 +8,9 @@ enum TokenKind:
   case LeftParen, RightParen
   case LeftBrace, RightBrace
   case Comma, Colon, Semicolon, Arrow
-  case Plus
+  case Plus, Minus, Star, Slash, Percent
+  case LeftShift, RightShift
+  case Ampersand, Caret, Pipe
   case Name
   case Int
 
@@ -85,10 +87,26 @@ private class Lexer(source: String, file: Int):
     val c = current()
     idx += 1
     val kind = c match
+      case '+' => TokenKind.Plus
       case '-' =>
-        if atEnd() || current() != '>' then errors.fail(pos, "expected > after -")
+        if atEnd() || current() != '>' then TokenKind.Minus
+        else
+          idx += 1
+          TokenKind.Arrow
+      case '*' => TokenKind.Star
+      case '/' => TokenKind.Slash
+      case '%' => TokenKind.Percent
+      case '<' =>
+        if atEnd() || current() != '<' then errors.fail(pos, "expected < after <")
         idx += 1
-        TokenKind.Arrow
+        TokenKind.LeftShift
+      case '>' =>
+        if atEnd() || current() != '>' then errors.fail(pos, "expected > after >")
+        idx += 1
+        TokenKind.RightShift
+      case '&' => TokenKind.Ampersand
+      case '^' => TokenKind.Caret
+      case '|' => TokenKind.Pipe
       case '(' => TokenKind.LeftParen
       case ')' => TokenKind.RightParen
       case '{' => TokenKind.LeftBrace
@@ -96,7 +114,6 @@ private class Lexer(source: String, file: Int):
       case ',' => TokenKind.Comma
       case ':' => TokenKind.Colon
       case ';' => TokenKind.Semicolon
-      case '+' => TokenKind.Plus
       case _ => errors.fail(pos, unexpected(c))
     addToken(kind, start, pos)
 

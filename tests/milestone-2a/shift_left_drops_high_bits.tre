@@ -1,0 +1,5 @@
+// expect-exit: 42
+// 3 << 63 is the smallest int, and shifting it back gives -1.
+fn main() -> int {
+    return (3 << 63 >> 63) + 43
+}

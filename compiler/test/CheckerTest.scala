@@ -20,7 +20,8 @@ class CheckerTest extends munit.FunSuite:
   def shown(expr: typed.TypedExpr): String = expr.kind match
     case typed.TypedExprKind.IntLiteral(value) => value.toString
     case typed.TypedExprKind.Local(index) => "$" + index
-    case typed.TypedExprKind.Add(left, right) => "(" + shown(left) + " + " + shown(right) + ")"
+    case typed.TypedExprKind.Binary(op, left, right) =>
+      "(" + shown(left) + " " + ops.symbol(op) + " " + shown(right) + ")"
     case typed.TypedExprKind.Call(function, arguments) =>
       "#" + function + arguments.map(shown).mkString("(", ", ", ")")
 
@@ -68,10 +69,10 @@ class CheckerTest extends munit.FunSuite:
     val sum = mainValue("one() + 2", one)
     assertEquals(sum.typeId, typed.intType)
     sum.kind match
-      case typed.TypedExprKind.Add(left, right) =>
+      case typed.TypedExprKind.Binary(_, left, right) =>
         assertEquals(left.typeId, typed.intType)
         assertEquals(right.typeId, typed.intType)
-      case _ => fail("expected an Add")
+      case _ => fail("expected a Binary")
 
   test("positions are the syntax tree's"):
     val stmt = checkSource(withMain("one() + 2", one)).functions(0).body(0)
@@ -79,12 +80,44 @@ class CheckerTest extends munit.FunSuite:
     val sum = returned(stmt)
     assertEquals(place(sum.pos), (2, 14))
     sum.kind match
-      case typed.TypedExprKind.Add(left, right) =>
+      case typed.TypedExprKind.Binary(_, left, right) =>
         assertEquals(place(left.pos), (2, 8))
         assertEquals(place(right.pos), (2, 16))
-      case _ => fail("expected an Add")
+      case _ => fail("expected a Binary")
     val local = checkSource(beforeMain("fn f(a: int) -> int { return a }")).functions(0).body(0)
     assertEquals(place(returned(local).pos), (1, 30))
+
+  // Operators
+
+  test("every binary operator"):
+    for op <- List("+", "-", "*", "/", "%", "<<", ">>", "&", "^", "|") do
+      val value = mainValue("1 " + op + " 2")
+      assertEquals(shown(value), "(1 " + op + " 2)")
+      assertEquals(value.typeId, typed.intType)
+      assertEquals(place(value.pos), (2, 10))
+
+  test("- before an expression subtracts it from 0"):
+    assertEquals(shown(mainValue("-one()", one)), "(0 - #1())")
+    assertEquals(shown(mainValue("-(1)")), "(0 - 1)")
+    assertEquals(shown(mainValue("--1")), "(0 - -1)")
+
+  test("a subtraction from 0 is at the -, with its type"):
+    val value = mainValue("-one()", one)
+    assertEquals(value.typeId, typed.intType)
+    assertEquals(place(value.pos), (2, 8))
+    value.kind match
+      case typed.TypedExprKind.Binary(_, left, right) =>
+        assertEquals(left.typeId, typed.intType)
+        assertEquals(place(left.pos), (2, 8))
+        assertEquals(place(right.pos), (2, 9))
+      case _ => fail("expected a Binary")
+
+  test("the operands of every operator are checked"):
+    for op <- List("+", "-", "*", "/", "%", "<<", ">>", "&", "^", "|") do
+      assertError(withMain("missing " + op + " 1", ""), 2, 8, "missing")
+      assertError(withMain("1 " + op + " missing", ""), 2, 11 + op.length, "missing")
+    assertError(withMain("-missing", ""), 2, 9, "missing")
+    assertError(withMain("-one", one), 2, 9, "one")
 
   // Literals
 
@@ -103,6 +136,23 @@ class CheckerTest extends munit.FunSuite:
     assertError(withMain("1 + 99999999999999999999999999", ""), 2, 12)
     // 2 to the power of 64 wraps round to 0.
     assertError(withMain("18446744073709551616", ""), 2, 8)
+
+  test("negative literals down to the smallest int"):
+    assertEquals(shown(mainValue("-1")), "-1")
+    assertEquals(shown(mainValue("-0")), "0")
+    assertEquals(shown(mainValue("-007")), "-7")
+    assertEquals(shown(mainValue("-9223372036854775807")), "-9223372036854775807")
+    assertEquals(shown(mainValue("-9223372036854775808")), "-9223372036854775808")
+
+  test("smaller literals are errors"):
+    assertError(withMain("-9223372036854775809", ""), 2, 8)
+    assertError(withMain("-9223372036854775810", ""), 2, 8)
+    assertError(withMain("-18446744073709551616", ""), 2, 8)
+    assertError(withMain("-99999999999999999999999999", ""), 2, 8)
+
+  test("the smallest int is only a literal directly after its -"):
+    assertError(withMain("-(9223372036854775808)", ""), 2, 10)
+    assertError(withMain("0 - 9223372036854775808", ""), 2, 12)
 
   // Declarations
 

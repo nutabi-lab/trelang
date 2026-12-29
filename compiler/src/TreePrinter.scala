@@ -3,7 +3,7 @@ package treeprinter
 import scala.collection.mutable.ArrayBuffer
 
 // Prints the syntax tree in a form close to the source, without positions.
-// Every Add gets parentheses, so the output shows how operators were grouped.
+// Every operator gets parentheses, so the output shows how operators were grouped.
 
 def printProgram(out: StringBuilder, program: tree.Program): Unit =
   var i = 0
@@ -51,10 +51,16 @@ def printExpr(out: StringBuilder, expr: tree.Expr): Unit =
   expr.kind match
     case tree.ExprKind.IntLiteral(text) => out.append(text)
     case tree.ExprKind.Name(name) => out.append(name)
-    case tree.ExprKind.Add(left, right) =>
+    case tree.ExprKind.Negate(operand) =>
+      out.append("(-")
+      printExpr(out, operand)
+      out.append(")")
+    case tree.ExprKind.Binary(op, left, right) =>
       out.append("(")
       printExpr(out, left)
-      out.append(" + ")
+      out.append(" ")
+      out.append(ops.symbol(op))
+      out.append(" ")
       printExpr(out, right)
       out.append(")")
     case tree.ExprKind.Call(callee, arguments) =>

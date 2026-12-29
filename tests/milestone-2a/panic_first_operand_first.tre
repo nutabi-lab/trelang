@@ -1,0 +1,5 @@
+// expect-panic: 4:14 division by zero
+// Both sides panic. The left one runs first.
+fn main() -> int {
+    return 1 / 0 - (9223372036854775807 + 1)
+}

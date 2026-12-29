@@ -8,7 +8,7 @@ import scala.collection.mutable.ArrayBuffer
 // target, left, right and arguments are temporaries.
 enum InstructionKind:
   case IntConst(target: Int, value: Long)
-  case Add(target: Int, left: Int, right: Int)
+  case Binary(target: Int, op: ops.BinaryOp, left: Int, right: Int)
   // function is an index into Program.functions.
   case Call(target: Int, function: Int, arguments: ArrayBuffer[Int])
 

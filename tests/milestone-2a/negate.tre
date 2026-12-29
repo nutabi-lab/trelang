@@ -1,0 +1,8 @@
+// expect-exit: 42
+fn negate(a: int) -> int {
+    return -a
+}
+
+fn main() -> int {
+    return negate(-40) - -2
+}

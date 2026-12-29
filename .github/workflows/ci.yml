@@ -9,9 +9,9 @@ permissions:
   contents: read
 
 env:
-  # Folders of finished milestones, e.g. "tests/milestone-1 tests/milestone-2a".
-  # Add a folder in the change that finishes it.
-  FINISHED: "tests/milestone-1"
+  # Folders of language tests that must pass, separated by spaces.
+  # Add a milestone's folder with its first tests.
+  FINISHED: "tests/milestone-1 tests/milestone-2a"
 
 jobs:
   test:

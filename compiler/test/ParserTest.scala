@@ -90,6 +90,62 @@ class ParserTest extends munit.FunSuite:
   test("a call binds tighter than +"):
     assertEquals(grouped("a + f(1) + b"), "((a + f(1)) + b)")
 
+  test("every binary operator"):
+    for op <- List("+", "-", "*", "/", "%", "<<", ">>", "&", "^", "|") do
+      assertEquals(grouped("a " + op + " b"), "(a " + op + " b)")
+
+  test("operators on the same level group to the left"):
+    assertEquals(grouped("a - b + c - d"), "(((a - b) + c) - d)")
+    assertEquals(grouped("a / b * c % d"), "(((a / b) * c) % d)")
+    assertEquals(grouped("a << b >> c << d"), "(((a << b) >> c) << d)")
+    assertEquals(grouped("a & b & c"), "((a & b) & c)")
+    assertEquals(grouped("a ^ b ^ c"), "((a ^ b) ^ c)")
+    assertEquals(grouped("a | b | c"), "((a | b) | c)")
+
+  // Each pair is tried in both orders.
+  test("each level binds tighter than the next"):
+    assertEquals(grouped("a * b + c"), "((a * b) + c)")
+    assertEquals(grouped("a + b * c"), "(a + (b * c))")
+    assertEquals(grouped("a - b << c"), "((a - b) << c)")
+    assertEquals(grouped("a << b - c"), "(a << (b - c))")
+    assertEquals(grouped("a >> b & c"), "((a >> b) & c)")
+    assertEquals(grouped("a & b >> c"), "(a & (b >> c))")
+    assertEquals(grouped("a & b ^ c"), "((a & b) ^ c)")
+    assertEquals(grouped("a ^ b & c"), "(a ^ (b & c))")
+    assertEquals(grouped("a ^ b | c"), "((a ^ b) | c)")
+    assertEquals(grouped("a | b ^ c"), "(a | (b ^ c))")
+
+  test("all levels together"):
+    assertEquals(grouped("a | b ^ c & d << e + f * g"), "(a | (b ^ (c & (d << (e + (f * g))))))")
+    assertEquals(grouped("a * b + c << d & e ^ f | g"), "((((((a * b) + c) << d) & e) ^ f) | g)")
+
+  // A Negate prints in parentheses, a negative literal without them.
+  test("- before a number is part of the literal"):
+    assertEquals(grouped("-1"), "-1")
+    assertEquals(grouped("-9223372036854775808"), "-9223372036854775808")
+    assertEquals(grouped("a + -1"), "(a + -1)")
+    assertEquals(grouped("f(-1, -2)"), "f(-1, -2)")
+
+  test("- before anything else is a Negate"):
+    assertEquals(grouped("-a"), "(-a)")
+    assertEquals(grouped("-(1)"), "(-1)")
+    assertEquals(grouped("--a"), "(-(-a))")
+    assertEquals(grouped("--1"), "(--1)")
+
+  test("- after an operand subtracts"):
+    assertEquals(grouped("a-1"), "(a - 1)")
+    assertEquals(grouped("a -1"), "(a - 1)")
+    assertEquals(grouped("1 - -1"), "(1 - -1)")
+    assertEquals(grouped("a - -b"), "(a - (-b))")
+    assertEquals(grouped("f(1) - 1"), "(f(1) - 1)")
+
+  test("a prefix - binds tighter than binary operators, but not than calls"):
+    assertEquals(grouped("-a * b"), "((-a) * b)")
+    assertEquals(grouped("a * -b"), "(a * (-b))")
+    assertEquals(grouped("-a - b"), "((-a) - b)")
+    assertEquals(grouped("-f(1)"), "(-f(1))")
+    assertEquals(grouped("-(a + b)"), "(-(a + b))")
+
   test("the result of a call or parentheses can be called"):
     assertEquals(grouped("f(1)(2)"), "f(1)(2)")
     assertEquals(grouped("(f)(1)"), "f(1)")
@@ -115,6 +171,11 @@ class ParserTest extends munit.FunSuite:
 
   test("a newline before + ends the expression"):
     assertEquals(errorInFunction("return 1\n+ 2"), (3, 1))
+
+  test("a newline before - ends the expression, except inside parentheses"):
+    assertEquals(errorInFunction("return a\n- 1"), (3, 1))
+    assertEquals(errorInFunction("return a\n-1"), (3, 1))
+    assertEquals(grouped("(a\n- 1)"), "(a - 1)")
 
   test("a newline before ( ends the expression"):
     assertEquals(errorInFunction("return f\n(1)"), (3, 1))
@@ -164,6 +225,13 @@ class ParserTest extends munit.FunSuite:
     assertEquals(place(returned("1 + 2").pos), (2, 10))
     assertEquals(place(returned("1 + 2 + 3").pos), (2, 14))
 
+  test("other operators are at their first character"):
+    assertEquals(place(returned("a << b").pos), (2, 10))
+    assertEquals(place(returned("a + b * c").pos), (2, 10))
+    assertEquals(place(returned("a * b + c").pos), (2, 14))
+    assertEquals(place(returned("-a").pos), (2, 8))
+    assertEquals(place(returned("-1").pos), (2, 8))
+
   test("a call is at its callee"):
     assertEquals(place(returned("f(1)").pos), (2, 8))
     assertEquals(place(returned("(f)(1)").pos), (2, 9))
@@ -191,6 +259,9 @@ class ParserTest extends munit.FunSuite:
   test("incomplete expressions"):
     assertEquals(errorInFunction("return + 1"), (2, 8))
     assertEquals(errorInFunction("return 1 + + 2"), (2, 12))
+    assertEquals(errorInFunction("return * 1"), (2, 8))
+    assertEquals(errorInFunction("return 1 -"), (3, 1))
+    assertEquals(errorInFunction("return -"), (3, 1))
     assertEquals(errorInFunction("return ()"), (2, 9))
     assertEquals(errorInFunction("return (1 2)"), (2, 11))
     assertEquals(errorInFunction("return f(1 2)"), (2, 12))

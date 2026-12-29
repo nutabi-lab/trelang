@@ -1,0 +1,5 @@
+// expect-error: 4:5
+fn main() -> int {
+    return 1
+    - 2
+}

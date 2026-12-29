@@ -14,7 +14,7 @@ enum TypedExprKind:
   case IntLiteral(value: Long)
   // Parameters are locals 0 to n-1; let and var will follow them.
   case Local(index: Int)
-  case Add(left: TypedExpr, right: TypedExpr)
+  case Binary(op: ops.BinaryOp, left: TypedExpr, right: TypedExpr)
   // function is an index into TypedProgram.functions.
   case Call(function: Int, arguments: ArrayBuffer[TypedExpr])
 
