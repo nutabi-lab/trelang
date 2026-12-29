@@ -5,12 +5,16 @@ import scala.collection.mutable.ArrayBuffer
 enum TokenKind:
   case Eof
   case Fn, Return, Let, Var
+  case If, Else, True, False
   case LeftParen, RightParen
   case LeftBrace, RightBrace
   case Comma, Colon, Semicolon, Arrow
   case Plus, Minus, Star, Slash, Percent
   case LeftShift, RightShift
   case Ampersand, Caret, Pipe
+  case EqualEqual, BangEqual
+  case Less, LessEqual, Greater, GreaterEqual
+  case Bang, AmpersandAmpersand, PipePipe
   case Equal
   case PlusEqual, MinusEqual, StarEqual, SlashEqual, PercentEqual
   case LeftShiftEqual, RightShiftEqual

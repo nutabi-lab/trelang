@@ -122,6 +122,7 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
       plainBinary(target, op, left, right)
     case ops.BinaryOp.BitAnd | ops.BinaryOp.BitXor | ops.BinaryOp.BitOr =>
       plainBinary(target, op, left, right)
+    case _ => errors.fail(pos, "not supported yet")
 
   // The builtin stores the result in target and returns whether it overflowed.
   // name is the operation in the builtin's name: add, sub or mul.

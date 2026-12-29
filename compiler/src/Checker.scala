@@ -218,6 +218,7 @@ private class Checker(program: tree.Program, file: Int):
     case tree.ExprKind.Call(callee, arguments) => checkCall(expr.pos, callee, arguments)
     case tree.ExprKind.Nested(block) => checkBlock(block, expected)
     case tree.ExprKind.Return(value) => checkReturn(expr.pos, value)
+    case _ => errors.fail(expr.pos, "not supported yet")
 
   def checkExprOfType(expr: tree.Expr, expected: Int): typed.TypedExpr =
     val checked = checkExpr(expr, expected)

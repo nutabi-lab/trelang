@@ -31,26 +31,32 @@ def printStmt(out: StringBuilder, stmt: tree.Stmt): Unit =
 def printExpr(out: StringBuilder, expr: tree.Expr): Unit =
   expr.kind match
     case tree.ExprKind.IntLiteral(text) => out.append(text)
+    case tree.ExprKind.BoolLiteral(value) => out.append(if value then "true" else "false")
     case tree.ExprKind.Unit => out.append("()")
     case tree.ExprKind.Name(name) => out.append(name)
     case tree.ExprKind.Negate(operand) =>
       out.append("(-")
       printOperand(out, operand)
       out.append(")")
-    case tree.ExprKind.Binary(op, left, right) =>
-      out.append("(")
-      printOperand(out, left)
-      out.append(" ")
-      out.append(ops.symbol(op))
-      out.append(" ")
-      printOperand(out, right)
+    case tree.ExprKind.Not(operand) =>
+      out.append("(!")
+      printOperand(out, operand)
       out.append(")")
+    case tree.ExprKind.Binary(op, left, right) => printInfix(out, ops.symbol(op), left, right)
+    case tree.ExprKind.And(left, right) => printInfix(out, "&&", left, right)
+    case tree.ExprKind.Or(left, right) => printInfix(out, "||", left, right)
     case tree.ExprKind.Call(callee, arguments) =>
       printOperand(out, callee)
       out.append("(")
       printArguments(out, arguments)
       out.append(")")
     case tree.ExprKind.Nested(block) => printBlock(out, block)
+    case tree.ExprKind.If(condition, body, otherwise) =>
+      out.append("if ")
+      printExpr(out, condition)
+      out.append(" ")
+      printBlock(out, body)
+      printElse(out, otherwise)
     case tree.ExprKind.Return(value) =>
       out.append("return")
       printReturnValue(out, value)
@@ -114,12 +120,28 @@ private def printBlock(out: StringBuilder, block: tree.Block): Unit =
   if i > 0 then out.append(" ")
   out.append("}")
 
+private def printElse(out: StringBuilder, otherwise: Option[tree.Expr]): Unit =
+  otherwise match
+    case Some(expr) =>
+      out.append(" else ")
+      printExpr(out, expr)
+    case None =>
+
 private def printReturnValue(out: StringBuilder, value: Option[tree.Expr]): Unit =
   value match
     case Some(expr) =>
       out.append(" ")
       printExpr(out, expr)
     case None =>
+
+private def printInfix(out: StringBuilder, symbol: String, left: tree.Expr, right: tree.Expr): Unit =
+  out.append("(")
+  printOperand(out, left)
+  out.append(" ")
+  out.append(symbol)
+  out.append(" ")
+  printOperand(out, right)
+  out.append(")")
 
 // A return takes everything after it, so as an operand it needs parentheses.
 private def printOperand(out: StringBuilder, expr: tree.Expr): Unit =

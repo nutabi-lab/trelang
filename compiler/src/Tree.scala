@@ -5,21 +5,27 @@ import scala.collection.mutable.ArrayBuffer
 // The syntax tree: what the parser builds and the checker reads.
 // Each pos is where the checker reports an error about that node.
 
-// pos is the operator of a Binary, the callee's pos for a Call, and otherwise the first character.
-// A Return is at its keyword and a block at its {.
+// pos is the operator of a Binary, And or Or, the callee's pos for a Call, and otherwise the first
+// character: the keyword of a Return or If, and the { of a block.
 case class Expr(pos: errors.Pos, kind: ExprKind)
 
 enum ExprKind:
   // Kept as text, so the checker can reject a literal that is too large.
   // Includes a - directly before the number.
   case IntLiteral(text: String)
+  case BoolLiteral(value: Boolean)
   // The value ().
   case Unit
   case Name(name: String)
   case Negate(operand: Expr)
+  case Not(operand: Expr)
   case Binary(op: ops.BinaryOp, left: Expr, right: Expr)
+  case And(left: Expr, right: Expr)
+  case Or(left: Expr, right: Expr)
   case Call(callee: Expr, arguments: ArrayBuffer[Expr])
   case Nested(block: Block)
+  // otherwise is a Nested or, for an else if, another If.
+  case If(condition: Expr, body: Block, otherwise: Option[Expr])
   case Return(value: Option[Expr])
 
 // pos is the {. If the last statement is an Expression, it is the block's value.
