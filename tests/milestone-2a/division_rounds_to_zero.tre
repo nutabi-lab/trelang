@@ -1,0 +1,5 @@
+// expect-exit: 31
+// -7 / 2 is -3 and -7 % 2 is -1.
+fn main() -> int {
+    return -7 / 2 * -10 + -7 % 2 * -1
+}

@@ -1,0 +1,8 @@
+// expect-panic: 3:12 integer overflow
+fn negate(a: int) -> int {
+    return -a
+}
+
+fn main() -> int {
+    return negate(-9223372036854775808)
+}
