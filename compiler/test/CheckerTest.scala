@@ -245,11 +245,231 @@ class CheckerTest extends munit.FunSuite:
     assertError(withMain("add(first, second)", add), 2, 12, "first")
     assertError(withMain("add(missing)", add), 2, 8, "add")
 
+  // Variables
+
+  // f is function 0 and takes an int. Its body starts on line 2.
+  def inFunction(body: String): String =
+    "fn f(a: int) {\n" + body + "\n}\nfn one() -> int { return 1 }\nfn main() -> int { return 0 }"
+
+  def checkedBody(body: String): String =
+    shownBody(checkSource(inFunction(body)).functions(0))
+
+  def assertBodyError(body: String, line: Int, column: Int, text: String = "")(using munit.Location): Unit =
+    assertError(inFunction(body), line, column, text)
+
+  test("variables become locals after the parameters"):
+    val f = checkSource(inFunction("let x = 1\nvar y = a\nlet z: int = x + y")).functions(0)
+    assertEquals(shownBody(f), "{ $1 = 1; $2 = $0; $3 = ($1 + $2); () }")
+    assertEquals(f.paramCount, 1)
+    assertEquals(f.locals.toList, List(
+      typed.LocalVar(typed.intType, false), typed.LocalVar(typed.intType, false),
+      typed.LocalVar(typed.intType, true), typed.LocalVar(typed.intType, false)))
+
+  test("each function has its own variables"):
+    val functions = checkSource("fn f() { let x = 1 }\nfn main() -> int { let y = 2; y }").functions
+    assertEquals(functions.map(_.locals.length).toList, List(1, 1))
+    assertEquals(shownBody(functions(1)), "{ $0 = 2; $0 }")
+
+  test("a variable may be a unit"):
+    val f = checkSource(inFunction("let x = ()\nlet y: unit = x")).functions(0)
+    assertEquals(shownBody(f), "{ $1 = (); $2 = $1; () }")
+    assertEquals(f.locals(1).typeId, typed.unitType)
+
+  test("the value of a variable has its declared type"):
+    assertBodyError("let x: int = ()", 2, 14, "mismatched type: expected int, got unit")
+    assertBodyError("var x: unit = 1 + 2", 2, 17, "mismatched type: expected unit, got int")
+    assertBodyError("let x: number = 1", 2, 8, "number")
+
+  test("a variable without a type needs a value"):
+    assertBodyError("let x = return", 2, 9)
+    assertEquals(checkedBody("let x: int = return"), "{ $1 = return (); () }")
+
+  test("no parameter or variable may be never"):
+    assertBodyError("let x: never = return", 2, 8, "never")
+    assertError(beforeMain("fn f(a: never) { }"), 1, 9, "never")
+
+  test("a variable is unknown before the end of its declaration and after its block"):
+    assertBodyError("let x = x", 2, 9, "x")
+    assertBodyError("x = 1; var x = 2", 2, 1, "x")
+    assertBodyError("{ let x = 1 }\nprint_int(x)", 3, 11, "x")
+
+  test("an inner variable hides the outer one until its block ends"):
+    assertEquals(checkedBody("let x = 1\n{ let x = x + 1; print_int(x) }\nprint_int(x)"),
+      "{ $1 = 1; { $2 = ($1 + 1); print_int($2) }; print_int($1) }")
+    assertEquals(checkedBody("{ let a = 2; print_int(a) }"), "{ { $1 = 2; print_int($1) } }")
+
+  test("blocks side by side have variables of their own"):
+    assertEquals(checkedBody("{ let x = 1 }\n{ let x = 2 }"), "{ { $1 = 1; () }; { $2 = 2; () } }")
+
+  test("two variables with the same name in one scope"):
+    assertBodyError("let x = 1\nvar x = 2", 3, 1, "x")
+    assertBodyError("{ let x = 1; let x = 2 }", 2, 14, "x")
+    // Parameters are in the scope of the body.
+    assertBodyError("let a = 2", 2, 1, "a")
+
+  test("a variable hides a function with the same name"):
+    assertEquals(checkedBody("let one = one()\nprint_int(one)"), "{ $1 = #1(); print_int($1) }")
+    assertBodyError("let one = 1\none()", 3, 1, "variable cannot be called: one")
+    assertBodyError("a()", 2, 1, "variable cannot be called: a")
+
+  test("let _ takes any value and declares nothing"):
+    val f = checkSource(inFunction("let _ = one()\nlet _: int = 2\nlet _ = ()\nlet _ = return")).functions(0)
+    assertEquals(shownBody(f), "{ #1(); 2; (); return (); () }")
+    assertEquals(f.locals.length, 1)
+    assertBodyError("let _: int = ()", 2, 14, "expected int, got unit")
+
+  // Assignment
+
+  test("assignment to a var"):
+    assertEquals(checkedBody("var x = 1; x = x + 1"), "{ $1 = 1; $1 = ($1 + 1); () }")
+    assertEquals(checkedBody("var x = 1; { x = 2 }"), "{ $1 = 1; { $1 = 2; () } }")
+
+  test("every compound assignment"):
+    for op <- List("+", "-", "*", "/", "%", "<<", ">>", "&", "^", "|") do
+      assertEquals(checkedBody("var x = 1; x " + op + "= a"), "{ $1 = 1; $1 " + op + "= $0; () }")
+
+  test("an assignment has the type of its variable"):
+    assertBodyError("var x = 1; x = ()", 2, 16, "expected int, got unit")
+    assertBodyError("var x = (); x = 1", 2, 17, "expected unit, got int")
+    assertBodyError("var x = 1; x += ()", 2, 17, "expected int, got unit")
+    assertEquals(checkedBody("var x = (); x = ()"), "{ $1 = (); $1 = (); () }")
+
+  test("a compound assignment needs an int"):
+    assertBodyError("var x = (); x += 1", 2, 13, "expected int, got unit")
+
+  test("only a var can be assigned to"):
+    assertBodyError("let x = 1; x = 2", 2, 12, "x")
+    assertBodyError("let x = 1; x += 2", 2, 12, "x")
+    assertBodyError("a = 2", 2, 1, "a")
+    assertBodyError("one = 2", 2, 1, "one")
+    assertBodyError("print_int = 2", 2, 1, "print_int")
+    assertBodyError("missing = 2", 2, 1, "missing")
+    assertBodyError("one() = 2", 2, 1)
+    assertBodyError("1 = 2", 2, 1)
+
+  test("the target of an assignment is checked before its value"):
+    assertBodyError("a = missing", 2, 1, "a")
+
+  test("let, var and assignments keep their positions"):
+    val f = checkSource(inFunction("var x = 1\nx += 2\nlet _ = 3")).functions(0)
+    f.body.kind match
+      case typed.TypedExprKind.Block(statements, _) =>
+        assertEquals(statements.map(s => place(s.pos)).toList, List((2, 1), (3, 3), (4, 1)))
+      case _ => fail("the body is not a Block")
+
+  // Blocks
+
+  test("the last expression is the value of a block"):
+    val value = mainValue("{ let x = 1; x + 1 }")
+    assertEquals(shown(value), "{ $0 = 1; ($0 + 1) }")
+    assertEquals(value.typeId, typed.intType)
+    assertEquals(place(value.pos), (2, 8))
+
+  test("a block that does not end in an expression is a unit"):
+    assertEquals(checkedBody("let x = { }\nlet y = { var z = 1 }"), "{ $1 = { () }; $3 = { $2 = 1; () }; () }")
+    assertBodyError("let x: int = { }", 2, 14, "expected int, got unit")
+    assertBodyError("let x: int = { let y = 1 }", 2, 14, "expected int, got unit")
+
+  test("an expected type goes into a block"):
+    assertBodyError("let x: int = { 1; () }", 2, 16)
+    assertBodyError("let x: int = { { () } }", 2, 18, "expected int, got unit")
+    assertBodyError("one() + { () }", 2, 11, "expected int, got unit")
+
+  test("only units may stand alone"):
+    assertBodyError("one()\nprint_int(1)", 2, 1, "let _")
+    assertBodyError("1 + 2; ()", 2, 3, "let _")
+    assertBodyError("{ 1 }; ()", 2, 1, "let _")
+    assertEquals(checkedBody("(); { }; f(1); ()"), "{ (); { () }; #0(1); () }")
+
+  // never
+
+  test("a block that contains a never statement is never"):
+    val body = checkSource(inFunction("return; ()")).functions(0).body
+    assertEquals(body.typeId, typed.neverType)
+    assertEquals(shown(mainValue("{ return 1 }")), "{ return 1 }")
+    assertEquals(mainValue("{ return 1; let x = 2 }").typeId, typed.neverType)
+    assertEquals(mainValue("{ { return 1 }; () }").typeId, typed.neverType)
+
+  test("after a never statement the last expression may have any type"):
+    assertEquals(shown(mainValue("{ return 1; () }")), "{ return 1; () }")
+    assertEquals(checkedBody("return; 1"), "{ return (); 1 }")
+    assertBodyError("return; 1; 2", 2, 9, "let _")
+
+  test("let and assignments are units, whatever their value"):
+    assertError(beforeMain("fn g() -> int { let x: int = return 1 }"), 1, 4)
+    assertError(beforeMain("fn g() -> int { var x = 1; x = return 1 }"), 1, 4)
+
+  test("never fits wherever a value is expected"):
+    assertEquals(shown(mainValue("one(return 1) + return 2", "fn one(a: int) -> int { a }")),
+      "(#1(return 1) + return 2)")
+    assertEquals(shown(mainValue("return 1")), "return 1")
+    assertEquals(checkedBody("var x = 1; x += return"), "{ $1 = 1; $1 += return (); () }")
+
+  test("operators and calls keep their type when a part is never"):
+    assertEquals(mainValue("1 + return 2").typeId, typed.intType)
+    assertEquals(mainValue("one(return 1)", "fn one(a: int) -> int { a }").typeId, typed.intType)
+
+  // Return types
+
+  test("a function without -> returns a unit"):
+    val f = checkSource(inFunction("return")).functions(0)
+    assertEquals(f.returnType, typed.unitType)
+    assertEquals(shownBody(f), "{ return () }")
+    assertEquals(checkedBody(""), "{ () }")
+    assertEquals(checkedBody("return ()"), "{ return () }")
+    assertEquals(shownBody(checkSource(beforeMain("fn g() -> unit { }")).functions(0)), "{ () }")
+
+  test("a missing value is where the return is"):
+    lastValue(checkSource(inFunction("  return")).functions(0)).kind match
+      case typed.TypedExprKind.Return(value) => assertEquals(place(value.pos), (2, 3))
+      case _ => fail("expected a Return")
+
+  test("return has the function's type"):
+    assertBodyError("return 1", 2, 8, "expected unit, got int")
+    assertError(beforeMain("fn g() -> int { return }"), 1, 17, "expected int, got unit")
+    assertError(beforeMain("fn g() -> int { return () }"), 1, 24, "expected int, got unit")
+    assertError(beforeMain("fn g() -> int { { return () }; 1 }"), 1, 26, "expected int, got unit")
+
+  test("the last expression of a function has the function's type"):
+    assertEquals(shownBody(checkSource(beforeMain("fn g(a: int) -> int { a }")).functions(0)), "{ $0 }")
+    assertBodyError("1", 2, 1, "expected unit, got int")
+    assertError(beforeMain("fn g() -> int { () }"), 1, 17, "expected int, got unit")
+
+  test("arguments and operands have the right type"):
+    assertBodyError("f(())", 2, 3, "expected int, got unit")
+    assertBodyError("let _ = 1 + ()", 2, 13, "expected int, got unit")
+    assertBodyError("let _ = f(1) + 1", 2, 9, "expected int, got unit")
+    assertBodyError("let _ = -()", 2, 10, "expected int, got unit")
+
+  test("main returns an int"):
+    assertError("\nfn main() { }", 2, 4, "main")
+    assertError("\nfn main() -> unit { }", 2, 4, "main")
+
+  // print_int
+
+  test("print_int takes an int and returns a unit"):
+    val call = lastValue(checkSource(inFunction("print_int(a + 1)")).functions(0))
+    assertEquals(shown(call), "print_int(($0 + 1))")
+    assertEquals(call.typeId, typed.unitType)
+    assertEquals(place(call.pos), (2, 1))
+    assertBodyError("print_int(())", 2, 11, "expected int, got unit")
+    assertBodyError("print_int()", 2, 1, "print_int")
+    assertBodyError("print_int(1, 2)", 2, 1, "print_int")
+
+  test("print_int is not a value"):
+    assertBodyError("let x = print_int", 2, 9, "print_int")
+
+  test("a program cannot define print_int, but a local may hide it"):
+    assertError(beforeMain("fn print_int(n: int) { }"), 1, 4, "print_int")
+    assertEquals(checkedBody("let print_int = 1; let x = print_int"), "{ $1 = 1; $2 = $1; () }")
+    assertBodyError("let print_int = 1; print_int(1)", 2, 20, "variable cannot be called: print_int")
+
   // Bodies
 
-  test("a body without a return is an error at the function's name"):
+  test("a missing value is an error at the function's name"):
     assertError(beforeMain("fn empty() -> int { }"), 1, 4)
     assertError(beforeMain("fn empty() -> int { ; }"), 1, 4)
+    assertError(beforeMain("fn empty() -> int { let x = 1 }"), 1, 4, "missing return value: empty")
 
   test("statements after a return are kept and checked"):
     val source = beforeMain("fn f() -> int { return 1; return 2 }")

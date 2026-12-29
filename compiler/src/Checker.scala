@@ -18,13 +18,19 @@ private case class Signature(
 private enum Binding:
   case Local(index: Int)
   case Function(index: Int)
+  case PrintInt
+
+// No expected type.
+private val noType = -1
 
 private class Checker(program: tree.Program, file: Int):
   val functionIndexes = LinkedHashMap[String, Int]()
   val signatures = ArrayBuffer[Signature]()
-  // The locals of the function being checked.
-  var locals = LinkedHashMap[String, Int]()
-  var localTypes = ArrayBuffer[Int]()
+  // These three belong to the function being checked.
+  var locals = ArrayBuffer[typed.LocalVar]()
+  // Maps a name to its index in locals, innermost scope last.
+  var scopes = ArrayBuffer[LinkedHashMap[String, Int]]()
+  var returnType = noType
 
   // Functions may be used before they are declared, so all signatures come first.
   def checkProgram(): typed.TypedProgram =
@@ -40,6 +46,8 @@ private class Checker(program: tree.Program, file: Int):
       signatures.append(signatureOf(function))
 
   def declareFunction(function: tree.FunctionDecl): Unit =
+    if function.name == "print_int" then
+      failName(function.pos, "cannot define built-in function", function.name)
     if functionIndexes.contains(function.name) then
       failName(function.pos, "duplicate function", function.name)
     functionIndexes(function.name) = functionIndexes.size
@@ -54,7 +62,7 @@ private class Checker(program: tree.Program, file: Int):
 
   def returnTypeOf(function: tree.FunctionDecl): Int = function.returnType match
     case Some(typeName) => typeId(typeName)
-    case None => errors.fail(function.pos, "functions without -> are not supported yet")
+    case None => typed.unitType
 
   def declareParameter(params: LinkedHashMap[String, Int], param: tree.Parameter): Unit =
     if params.contains(param.name) then
@@ -68,6 +76,8 @@ private class Checker(program: tree.Program, file: Int):
     val index = functionIndexes("main")
     if !signatures(index).params.isEmpty then
       errors.fail(program.functions(index).pos, "main cannot have parameters")
+    if signatures(index).returnType != typed.intType then
+      errors.fail(program.functions(index).pos, "main must return int")
 
   // Functions
 
@@ -80,67 +90,158 @@ private class Checker(program: tree.Program, file: Int):
     val function = program.functions(index)
     val signature = signatures(index)
     enterFunction(signature)
-    checkReturns(function)
-    val body = checkBody(function.body, signature.returnType)
-    val vars = ArrayBuffer[typed.LocalVar]()
-    for paramType <- signature.paramTypes do vars.append(typed.LocalVar(paramType, false))
-    typed.TypedFunction(function.name, vars.length, vars, signature.returnType, body)
+    // Not checkBlock: the body shares the parameters' scope.
+    val body = checkBlockContents(function.body, returnType)
+    // checkBlockContents has checked the value, so a type that does not fit means there is none.
+    if !fits(body.typeId, returnType) then failName(function.pos, "missing return value", function.name)
+    typed.TypedFunction(function.name, signature.paramTypes.length, locals, returnType, body)
 
-  // Shares the signature's own collections, so nothing may be added to them.
   def enterFunction(signature: Signature): Unit =
-    locals = signature.params
-    localTypes = signature.paramTypes
+    locals = ArrayBuffer[typed.LocalVar]()
+    scopes = ArrayBuffer[LinkedHashMap[String, Int]]()
+    returnType = signature.returnType
+    openScope()
+    for name <- signature.params.keys do
+      declareLocal(name, signature.paramTypes(signature.params(name)), false)
 
-  // return is the only statement so far, so only an empty body lacks one.
-  def checkReturns(function: tree.FunctionDecl): Unit =
-    if function.body.statements.isEmpty then
-      failName(function.pos, "missing return statement", function.name)
+  // Blocks
+
+  def checkBlock(block: tree.Block, expected: Int): typed.TypedExpr =
+    openScope()
+    val checked = checkBlockContents(block, expected)
+    closeScope()
+    checked
+
+  def checkBlockContents(block: tree.Block, expected: Int): typed.TypedExpr =
+    val trailing = trailingValue(block)
+    val count = if trailing.isEmpty then block.statements.length else block.statements.length - 1
+    val statements = ArrayBuffer[typed.TypedStmt]()
+    var isNever = false
+    for i <- 0 until count do
+      if checkStmt(block.statements(i), statements) == typed.neverType then isNever = true
+    // Nothing is expected of a value that is never reached.
+    val value = checkBlockValue(block.pos, trailing, if isNever then noType else expected)
+    val blockType = if isNever then typed.neverType else value.typeId
+    typed.TypedExpr(block.pos, blockType, typed.TypedExprKind.Block(statements, value))
+
+  def trailingValue(block: tree.Block): Option[tree.Expr] =
+    if block.statements.isEmpty then None
+    else
+      block.statements(block.statements.length - 1).kind match
+        case tree.StmtKind.Expression(value) => Some(value)
+        case _ => None
+
+  def checkBlockValue(blockPos: errors.Pos, value: Option[tree.Expr], expected: Int): typed.TypedExpr =
+    value match
+      case Some(expr) => checkExprExpecting(expr, expected)
+      case None => unitValue(blockPos)
 
   // Statements
 
-  def checkBody(body: tree.Block, returnType: Int): typed.TypedExpr =
-    val statements = ArrayBuffer[typed.TypedStmt]()
-    val last = body.statements.length - 1
-    for i <- 0 until last do
-      val value = checkStmt(body.statements(i), returnType)
-      statements.append(typed.TypedStmt(value.pos, typed.TypedStmtKind.Expression(value)))
-    val value = checkStmt(body.statements(last), returnType)
-    typed.TypedExpr(body.pos, value.typeId, typed.TypedExprKind.Block(statements, value))
+  // Appends the typed statement and returns its type.
+  def checkStmt(stmt: tree.Stmt, statements: ArrayBuffer[typed.TypedStmt]): Int = stmt.kind match
+    case tree.StmtKind.Expression(value) =>
+      val checked = checkUnusedValue(value)
+      statements.append(expressionStmt(stmt.pos, checked))
+      checked.typeId
+    case tree.StmtKind.Declare(mutable, name, declaredType, value) =>
+      if name == "_" then statements.append(checkDiscard(stmt.pos, declaredType, value))
+      else statements.append(checkVariable(stmt.pos, mutable, name, declaredType, value))
+      typed.unitType
+    case tree.StmtKind.Assign(target, op, value) =>
+      statements.append(checkAssign(stmt.pos, target, op, value))
+      typed.unitType
 
-  def checkStmt(stmt: tree.Stmt, returnType: Int): typed.TypedExpr = stmt.kind match
-    case tree.StmtKind.Expression(value) => checkReturn(value, returnType)
-    case _ => errors.fail(stmt.pos, "statement not supported yet")
+  def checkUnusedValue(expr: tree.Expr): typed.TypedExpr =
+    val checked = checkExpr(expr, noType)
+    if !fits(checked.typeId, typed.unitType) then
+      errors.fail(expr.pos, "unused value, write let _ = to discard it")
+    checked
 
-  def checkReturn(expr: tree.Expr, returnType: Int): typed.TypedExpr = expr.kind match
-    case tree.ExprKind.Return(value) =>
-      if value.isEmpty then errors.fail(expr.pos, "return without a value not supported yet")
-      typed.TypedExpr(expr.pos, typed.neverType, typed.TypedExprKind.Return(checkExprOfType(value.get, returnType)))
-    case _ => errors.fail(expr.pos, "statement not supported yet")
+  def checkDiscard(
+    pos: errors.Pos,
+    declaredType: Option[tree.TypeName],
+    value: tree.Expr
+  ): typed.TypedStmt =
+    expressionStmt(pos, checkExprExpecting(value, declaredTypeId(declaredType)))
+
+  def checkVariable(
+    pos: errors.Pos,
+    mutable: Boolean,
+    name: String,
+    declaredType: Option[tree.TypeName],
+    value: tree.Expr
+  ): typed.TypedStmt =
+    val expected = declaredTypeId(declaredType)
+    val checked = checkExprExpecting(value, expected)
+    if expected == noType && checked.typeId == typed.neverType then
+      failName(value.pos, "variable needs a type, because its value is never", name)
+    if scopes(scopes.length - 1).contains(name) then failName(pos, "duplicate variable", name)
+    val local = declareLocal(name, if expected == noType then checked.typeId else expected, mutable)
+    typed.TypedStmt(pos, typed.TypedStmtKind.Assign(local, None, checked))
+
+  def declaredTypeId(declaredType: Option[tree.TypeName]): Int = declaredType match
+    case Some(typeName) => typeId(typeName)
+    case None => noType
+
+  def checkAssign(
+    pos: errors.Pos,
+    target: tree.Expr,
+    op: Option[ops.BinaryOp],
+    value: tree.Expr
+  ): typed.TypedStmt =
+    val local = checkTarget(target)
+    val localType = locals(local).typeId
+    // Every compound operator takes ints.
+    if !op.isEmpty then requireType(target.pos, localType, typed.intType)
+    val checked = checkExprOfType(value, localType)
+    typed.TypedStmt(pos, typed.TypedStmtKind.Assign(local, op, checked))
+
+  // Returns the index of the var that the target names.
+  def checkTarget(target: tree.Expr): Int = target.kind match
+    case tree.ExprKind.Name(name) => checkVarName(target.pos, name)
+    case _ => errors.fail(target.pos, "cannot assign to this expression")
+
+  def checkVarName(pos: errors.Pos, name: String): Int = lookup(pos, name) match
+    case Binding.Local(index) =>
+      if !locals(index).mutable then failName(pos, "cannot assign to a let or parameter", name)
+      index
+    case Binding.Function(_) => failName(pos, "cannot assign to a function", name)
+    case Binding.PrintInt => failName(pos, "cannot assign to a function", name)
 
   // Expressions
 
-  def checkExpr(expr: tree.Expr): typed.TypedExpr = expr.kind match
+  // expected is passed down into blocks, but the result may have another type.
+  def checkExpr(expr: tree.Expr, expected: Int): typed.TypedExpr = expr.kind match
     case tree.ExprKind.IntLiteral(text) => checkIntLiteral(expr.pos, text)
+    case tree.ExprKind.Unit => unitValue(expr.pos)
     case tree.ExprKind.Name(name) => checkName(expr.pos, name)
     case tree.ExprKind.Negate(operand) =>
       checkBinary(expr.pos, ops.BinaryOp.Sub, tree.Expr(expr.pos, tree.ExprKind.IntLiteral("0")), operand)
     case tree.ExprKind.Binary(op, left, right) =>
       checkBinary(expr.pos, op, left, right)
     case tree.ExprKind.Call(callee, arguments) => checkCall(expr.pos, callee, arguments)
-    case _ => errors.fail(expr.pos, "expression not supported yet")
+    case tree.ExprKind.Nested(block) => checkBlock(block, expected)
+    case tree.ExprKind.Return(value) => checkReturn(expr.pos, value)
 
-  // Cannot fail while int is the only type.
   def checkExprOfType(expr: tree.Expr, expected: Int): typed.TypedExpr =
-    val checked = checkExpr(expr)
-    if checked.typeId != expected then errors.fail(expr.pos, "mismatched type")
+    val checked = checkExpr(expr, expected)
+    requireType(expr.pos, checked.typeId, expected)
     checked
+
+  // Like checkExprOfType, but expected may be noType.
+  def checkExprExpecting(expr: tree.Expr, expected: Int): typed.TypedExpr =
+    if expected == noType then checkExpr(expr, noType)
+    else checkExprOfType(expr, expected)
 
   def checkIntLiteral(pos: errors.Pos, text: String): typed.TypedExpr =
     typed.TypedExpr(pos, typed.intType, typed.TypedExprKind.IntLiteral(parseInt(pos, text)))
 
   def checkName(pos: errors.Pos, name: String): typed.TypedExpr = lookup(pos, name) match
-    case Binding.Local(index) => typed.TypedExpr(pos, localTypes(index), typed.TypedExprKind.Local(index))
+    case Binding.Local(index) =>
+      typed.TypedExpr(pos, locals(index).typeId, typed.TypedExprKind.Local(index))
     case Binding.Function(_) => failName(pos, "function is not a value", name)
+    case Binding.PrintInt => failName(pos, "function is not a value", name)
 
   def checkBinary(pos: errors.Pos, op: ops.BinaryOp, left: tree.Expr, right: tree.Expr): typed.TypedExpr =
     val checkedLeft = checkExprOfType(left, typed.intType)
@@ -149,28 +250,38 @@ private class Checker(program: tree.Program, file: Int):
 
   def checkCall(pos: errors.Pos, callee: tree.Expr, arguments: ArrayBuffer[tree.Expr]): typed.TypedExpr =
     val name = calleeName(callee)
-    val index = calleeIndex(callee.pos, name)
-    val signature = signatures(index)
-    checkArgumentCount(pos, name, arguments, signature)
-    val checkedArguments = checkArguments(arguments, signature.paramTypes)
-    typed.TypedExpr(pos, signature.returnType, typed.TypedExprKind.Call(index, checkedArguments))
+    lookup(callee.pos, name) match
+      case Binding.Function(index) => checkFunctionCall(pos, name, index, arguments)
+      case Binding.PrintInt => checkPrintInt(pos, name, arguments)
+      case Binding.Local(_) => failName(callee.pos, "variable cannot be called", name)
 
   def calleeName(callee: tree.Expr): String = callee.kind match
     case tree.ExprKind.Name(name) => name
     case _ => errors.fail(callee.pos, "not a function")
 
-  def calleeIndex(pos: errors.Pos, name: String): Int = lookup(pos, name) match
-    case Binding.Function(index) => index
-    case Binding.Local(_) => failName(pos, "parameter cannot be called", name)
+  def checkFunctionCall(
+    pos: errors.Pos,
+    name: String,
+    index: Int,
+    arguments: ArrayBuffer[tree.Expr]
+  ): typed.TypedExpr =
+    val signature = signatures(index)
+    checkArgumentCount(pos, name, arguments, signature.paramTypes.length)
+    val checkedArguments = checkArguments(arguments, signature.paramTypes)
+    typed.TypedExpr(pos, signature.returnType, typed.TypedExprKind.Call(index, checkedArguments))
+
+  def checkPrintInt(pos: errors.Pos, name: String, arguments: ArrayBuffer[tree.Expr]): typed.TypedExpr =
+    checkArgumentCount(pos, name, arguments, 1)
+    val value = checkExprOfType(arguments(0), typed.intType)
+    typed.TypedExpr(pos, typed.unitType, typed.TypedExprKind.PrintInt(value))
 
   def checkArgumentCount(
     pos: errors.Pos,
     name: String,
     arguments: ArrayBuffer[tree.Expr],
-    signature: Signature
+    count: Int
   ): Unit =
-    if arguments.length != signature.paramTypes.length then
-      failName(pos, "mismatched argument count", name)
+    if arguments.length != count then failName(pos, "mismatched argument count", name)
 
   // Expects as many arguments as paramTypes.
   def checkArguments(
@@ -182,13 +293,60 @@ private class Checker(program: tree.Program, file: Int):
       checked.append(checkExprOfType(arguments(i), paramTypes(i)))
     checked
 
+  def checkReturn(pos: errors.Pos, value: Option[tree.Expr]): typed.TypedExpr =
+    val checked = checkExprOfType(returnedExpr(pos, value), returnType)
+    typed.TypedExpr(pos, typed.neverType, typed.TypedExprKind.Return(checked))
+
+  def returnedExpr(pos: errors.Pos, value: Option[tree.Expr]): tree.Expr = value match
+    case Some(expr) => expr
+    case None => tree.Expr(pos, tree.ExprKind.Unit)
+
   // Names
 
   // A local hides a function with the same name.
   def lookup(pos: errors.Pos, name: String): Binding =
-    if locals.contains(name) then Binding.Local(locals(name))
+    val scope = scopeOf(name)
+    if scope >= 0 then Binding.Local(scopes(scope)(name))
     else if functionIndexes.contains(name) then Binding.Function(functionIndexes(name))
+    else if name == "print_int" then Binding.PrintInt
     else failName(pos, "undefined name", name)
+
+  // The innermost scope that has the name, or -1.
+  def scopeOf(name: String): Int =
+    var i = scopes.length - 1
+    while i >= 0 && !scopes(i).contains(name) do i -= 1
+    i
+
+  def declareLocal(name: String, localType: Int, mutable: Boolean): Int =
+    val index = locals.length
+    locals.append(typed.LocalVar(localType, mutable))
+    scopes(scopes.length - 1)(name) = index
+    index
+
+  def openScope(): Unit =
+    scopes.append(LinkedHashMap[String, Int]())
+
+  def closeScope(): Unit =
+    scopes.remove(scopes.length - 1)
+
+private def unitValue(pos: errors.Pos): typed.TypedExpr =
+  typed.TypedExpr(pos, typed.unitType, typed.TypedExprKind.Unit)
+
+private def expressionStmt(pos: errors.Pos, value: typed.TypedExpr): typed.TypedStmt =
+  typed.TypedStmt(pos, typed.TypedStmtKind.Expression(value))
+
+private def fits(actual: Int, expected: Int): Boolean =
+  actual == expected || actual == typed.neverType
+
+private def requireType(pos: errors.Pos, actual: Int, expected: Int): Unit =
+  if !fits(actual, expected) then errors.fail(pos, mismatch(expected, actual))
+
+private def mismatch(expected: Int, actual: Int): String =
+  val message = StringBuilder("mismatched type: expected ")
+  message.append(typed.typeName(expected))
+  message.append(", got ")
+  message.append(typed.typeName(actual))
+  message.toString
 
 // Joins strings here only, because tre has no + on str.
 private def failName(pos: errors.Pos, message: String, name: String): Nothing =
@@ -196,6 +354,7 @@ private def failName(pos: errors.Pos, message: String, name: String): Nothing =
 
 private def typeId(typeName: tree.TypeName): Int = typeName.name match
   case "int" => typed.intType
+  case "unit" => typed.unitType
   case _ => failName(typeName.pos, "undefined type", typeName.name)
 
 private def parseInt(pos: errors.Pos, text: String): Long =
