@@ -543,6 +543,25 @@ class LowerTest extends munit.FunSuite:
       return t4
     """)
 
+  test("after an inner loop, continue means the outer one again"):
+    assertFunction("fn f(c: bool) { while c { while c { break }; continue } }", """
+      jump b1
+      b1:
+      branch t0, b2, b3
+      b2:
+      jump b4
+      b4:
+      branch t0, b5, b6
+      b5:
+      jump b6
+      b6:
+      t2: unit = ()
+      jump b1
+      b3:
+      t4: unit = ()
+      return t4
+    """)
+
   test("a break in a condition leaves the loop outside"):
     assertFunction("fn f(c: bool) { while c { while (break) { print_int(1) } } }", """
       jump b1
@@ -570,6 +589,12 @@ class LowerTest extends munit.FunSuite:
       b3:
       t6: int = 1
       return t6
+    """)
+
+  test("the message of a panic prints with its escapes"):
+    assertBody("panic(\"a\\n\\\"b\")", """
+      panic("a\n\"b")
+      unreachable
     """)
 
   test("nothing follows an exit"):

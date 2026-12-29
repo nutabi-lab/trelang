@@ -1,0 +1,13 @@
+// expect-stdout: 1
+// expect-stdout: 2
+// expect-stdout: 3
+fn main() -> int {
+    var i = 0
+    while i < 3 {
+        i += 1
+        while true { break }
+        print_int(i)
+        continue
+    }
+    0
+}
