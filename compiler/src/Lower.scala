@@ -17,18 +17,30 @@ private class Lowerer(function: typed.TypedFunction):
 
   def lowerFunction(): ir.Function =
     // The parameters come first, so local i is temporary i.
-    for paramType <- function.paramTypes do newTemp(paramType)
-    // The checker made sure there is a return. Statements after it never run.
-    val result = function.body(0).kind match
-      case typed.TypedStmtKind.Return(value) => lowerExpr(value)
+    for local <- function.locals do newTemp(local.typeId)
+    val result = lowerReturn(firstStatement())
     val block = ir.Block(instructions, ir.Terminator.Return(result))
     ir.Function(
       function.name,
-      function.paramTypes.length,
+      function.paramCount,
       tempTypes,
       function.returnType,
       ArrayBuffer(block)
     )
+
+  // Every body starts with a return so far. Statements after it never run.
+  def firstStatement(): typed.TypedExpr = function.body.kind match
+    case typed.TypedExprKind.Block(statements, value) =>
+      if statements.isEmpty then value else expressionOf(statements(0))
+    case _ => unsupported(function.body.pos)
+
+  def expressionOf(stmt: typed.TypedStmt): typed.TypedExpr = stmt.kind match
+    case typed.TypedStmtKind.Expression(value) => value
+    case _ => unsupported(stmt.pos)
+
+  def lowerReturn(expr: typed.TypedExpr): Int = expr.kind match
+    case typed.TypedExprKind.Return(value) => lowerExpr(value)
+    case _ => unsupported(expr.pos)
 
   // Returns the temporary that holds the value.
   // Operands and arguments are lowered left to right, which fixes the order they run in.
@@ -51,6 +63,9 @@ private class Lowerer(function: typed.TypedFunction):
       val target = newTemp(expr.typeId)
       emit(expr.pos, ir.InstructionKind.Call(target, callee, temps))
       target
+    case _ => unsupported(expr.pos)
+
+  def unsupported(pos: errors.Pos): Nothing = errors.fail(pos, "not supported yet")
 
   // Makes a temporary and returns its number.
   def newTemp(typeId: Int): Int =

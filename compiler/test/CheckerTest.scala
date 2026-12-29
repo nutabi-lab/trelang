@@ -10,23 +10,40 @@ class CheckerTest extends munit.FunSuite:
   def beforeMain(function: String): String =
     function + "\nfn main() -> int { return 0 }"
 
-  def returned(stmt: typed.TypedStmt): typed.TypedExpr = stmt.kind match
-    case typed.TypedStmtKind.Return(value) => value
+  // The value of the return that ends the function.
+  def returned(function: typed.TypedFunction): typed.TypedExpr =
+    lastValue(function).kind match
+      case typed.TypedExprKind.Return(value) => value
+      case _ => fail("the function does not end in a return")
+
+  def lastValue(function: typed.TypedFunction): typed.TypedExpr =
+    function.body.kind match
+      case typed.TypedExprKind.Block(_, value) => value
+      case _ => fail("the body is not a Block")
 
   def mainValue(expr: String, others: String = ""): typed.TypedExpr =
-    returned(checkSource(withMain(expr, others)).functions(0).body(0))
+    returned(checkSource(withMain(expr, others)).functions(0))
 
-  // Locals print as $index and functions as #index.
+  // Locals print as $index and functions as #index. A block always shows its value.
   def shown(expr: typed.TypedExpr): String = expr.kind match
     case typed.TypedExprKind.IntLiteral(value) => value.toString
+    case typed.TypedExprKind.Unit => "()"
     case typed.TypedExprKind.Local(index) => "$" + index
     case typed.TypedExprKind.Binary(op, left, right) =>
       "(" + shown(left) + " " + ops.symbol(op) + " " + shown(right) + ")"
     case typed.TypedExprKind.Call(function, arguments) =>
       "#" + function + arguments.map(shown).mkString("(", ", ", ")")
+    case typed.TypedExprKind.PrintInt(value) => "print_int(" + shown(value) + ")"
+    case typed.TypedExprKind.Block(statements, value) =>
+      (statements.map(shownStmt) :+ shown(value)).mkString("{ ", "; ", " }")
+    case typed.TypedExprKind.Return(value) => "return " + shown(value)
 
-  def shownBody(function: typed.TypedFunction): List[String] =
-    function.body.map(stmt => shown(returned(stmt))).toList
+  def shownStmt(stmt: typed.TypedStmt): String = stmt.kind match
+    case typed.TypedStmtKind.Assign(local, op, value) =>
+      "$" + local + " " + op.map(ops.symbol).getOrElse("") + "= " + shown(value)
+    case typed.TypedStmtKind.Expression(value) => shown(value)
+
+  def shownBody(function: typed.TypedFunction): String = shown(function.body)
 
   def place(pos: errors.Pos): (Int, Int) = (pos.line, pos.column)
 
@@ -44,26 +61,26 @@ class CheckerTest extends munit.FunSuite:
   test("functions keep their order, names and types"):
     val functions = checkSource(add + "\n" + one + "\nfn main() -> int { return 0 }").functions
     assertEquals(functions.map(_.name).toList, List("add", "one", "main"))
-    assertEquals(functions.map(_.paramTypes.toList).toList,
+    assertEquals(functions.map(_.locals.map(_.typeId).toList).toList,
       List(List(typed.intType, typed.intType), Nil, Nil))
     assertEquals(functions.map(_.returnType).toList, List(typed.intType, typed.intType, typed.intType))
 
   test("parameters become locals, numbered from 0"):
     val source = beforeMain("fn f(a: int, b: int, c: int) -> int { return c + a + b }")
-    assertEquals(shownBody(checkSource(source).functions(0)), List("(($2 + $0) + $1)"))
+    assertEquals(shownBody(checkSource(source).functions(0)), "{ return (($2 + $0) + $1) }")
 
   test("each function numbers its own parameters"):
     val source = beforeMain("fn f(a: int, b: int) -> int { return b }\nfn g(b: int) -> int { return b }")
     val functions = checkSource(source).functions
-    assertEquals(shownBody(functions(0)), List("$1"))
-    assertEquals(shownBody(functions(1)), List("$0"))
+    assertEquals(shownBody(functions(0)), "{ return $1 }")
+    assertEquals(shownBody(functions(1)), "{ return $0 }")
 
   test("calls use the function's index, also before its declaration"):
     assertEquals(shown(mainValue("add(one(), 2) + one()", one + "\n" + add)), "(#2(#1(), 2) + #1())")
 
   test("a function may call itself"):
     val source = beforeMain("fn f(a: int) -> int { return f(a) }")
-    assertEquals(shownBody(checkSource(source).functions(0)), List("#0($0)"))
+    assertEquals(shownBody(checkSource(source).functions(0)), "{ return #0($0) }")
 
   test("every expression has a type"):
     val sum = mainValue("one() + 2", one)
@@ -75,16 +92,17 @@ class CheckerTest extends munit.FunSuite:
       case _ => fail("expected a Binary")
 
   test("positions are the syntax tree's"):
-    val stmt = checkSource(withMain("one() + 2", one)).functions(0).body(0)
-    assertEquals(place(stmt.pos), (2, 1))
-    val sum = returned(stmt)
+    val main = checkSource(withMain("one() + 2", one)).functions(0)
+    assertEquals(place(main.body.pos), (1, 18))
+    assertEquals(place(lastValue(main).pos), (2, 1))
+    val sum = returned(main)
     assertEquals(place(sum.pos), (2, 14))
     sum.kind match
       case typed.TypedExprKind.Binary(_, left, right) =>
         assertEquals(place(left.pos), (2, 8))
         assertEquals(place(right.pos), (2, 16))
       case _ => fail("expected a Binary")
-    val local = checkSource(beforeMain("fn f(a: int) -> int { return a }")).functions(0).body(0)
+    val local = checkSource(beforeMain("fn f(a: int) -> int { return a }")).functions(0)
     assertEquals(place(returned(local).pos), (1, 30))
 
   // Operators
@@ -196,12 +214,12 @@ class CheckerTest extends munit.FunSuite:
 
   test("a parameter hides a function with the same name"):
     val source = withMain("0", one + "\nfn f(one: int) -> int { return one }")
-    assertEquals(shownBody(checkSource(source).functions(2)), List("$0"))
+    assertEquals(shownBody(checkSource(source).functions(2)), "{ return $0 }")
     assertError(withMain("0", one + "\nfn f(one: int) -> int { return one() }"), 5, 32, "one")
 
   test("a parameter may have its own function's name"):
     val source = beforeMain("fn f(f: int) -> int { return f }")
-    assertEquals(shownBody(checkSource(source).functions(0)), List("$0"))
+    assertEquals(shownBody(checkSource(source).functions(0)), "{ return $0 }")
 
   test("a function is not a value"):
     assertError(withMain("one", one), 2, 8, "one")
@@ -235,5 +253,5 @@ class CheckerTest extends munit.FunSuite:
 
   test("statements after a return are kept and checked"):
     val source = beforeMain("fn f() -> int { return 1; return 2 }")
-    assertEquals(shownBody(checkSource(source).functions(0)), List("1", "2"))
+    assertEquals(shownBody(checkSource(source).functions(0)), "{ return 1; return 2 }")
     assertError(beforeMain("fn f() -> int { return 1; return missing }"), 1, 34, "missing")

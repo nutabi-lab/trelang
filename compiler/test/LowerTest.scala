@@ -150,4 +150,4 @@ class LowerTest extends munit.FunSuite:
   test("the typed tree is not changed"):
     val program = checkSource("fn f(a: int) -> int { return a + 1 }\nfn main() -> int { return 0 }")
     lower.lower(program)
-    assertEquals(program.functions(0).paramTypes.toList, List(typed.intType))
+    assertEquals(program.functions(0).locals.toList, List(typed.LocalVar(typed.intType, false)))

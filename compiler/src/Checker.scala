@@ -80,9 +80,11 @@ private class Checker(program: tree.Program, file: Int):
     val function = program.functions(index)
     val signature = signatures(index)
     enterFunction(signature)
-    val body = checkBody(function.body, signature.returnType)
     checkReturns(function)
-    typed.TypedFunction(function.name, signature.paramTypes, signature.returnType, body)
+    val body = checkBody(function.body, signature.returnType)
+    val vars = ArrayBuffer[typed.LocalVar]()
+    for paramType <- signature.paramTypes do vars.append(typed.LocalVar(paramType, false))
+    typed.TypedFunction(function.name, vars.length, vars, signature.returnType, body)
 
   // Shares the signature's own collections, so nothing may be added to them.
   def enterFunction(signature: Signature): Unit =
@@ -96,19 +98,23 @@ private class Checker(program: tree.Program, file: Int):
 
   // Statements
 
-  def checkBody(body: tree.Block, returnType: Int): ArrayBuffer[typed.TypedStmt] =
-    val checked = ArrayBuffer[typed.TypedStmt]()
-    for stmt <- body.statements do checked.append(checkStmt(stmt, returnType))
-    checked
+  def checkBody(body: tree.Block, returnType: Int): typed.TypedExpr =
+    val statements = ArrayBuffer[typed.TypedStmt]()
+    val last = body.statements.length - 1
+    for i <- 0 until last do
+      val value = checkStmt(body.statements(i), returnType)
+      statements.append(typed.TypedStmt(value.pos, typed.TypedStmtKind.Expression(value)))
+    val value = checkStmt(body.statements(last), returnType)
+    typed.TypedExpr(body.pos, value.typeId, typed.TypedExprKind.Block(statements, value))
 
-  def checkStmt(stmt: tree.Stmt, returnType: Int): typed.TypedStmt = stmt.kind match
+  def checkStmt(stmt: tree.Stmt, returnType: Int): typed.TypedExpr = stmt.kind match
     case tree.StmtKind.Expression(value) => checkReturn(value, returnType)
     case _ => errors.fail(stmt.pos, "statement not supported yet")
 
-  def checkReturn(expr: tree.Expr, returnType: Int): typed.TypedStmt = expr.kind match
+  def checkReturn(expr: tree.Expr, returnType: Int): typed.TypedExpr = expr.kind match
     case tree.ExprKind.Return(value) =>
       if value.isEmpty then errors.fail(expr.pos, "return without a value not supported yet")
-      typed.TypedStmt(expr.pos, typed.TypedStmtKind.Return(checkExprOfType(value.get, returnType)))
+      typed.TypedExpr(expr.pos, typed.neverType, typed.TypedExprKind.Return(checkExprOfType(value.get, returnType)))
     case _ => errors.fail(expr.pos, "statement not supported yet")
 
   // Expressions
