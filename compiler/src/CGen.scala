@@ -232,10 +232,10 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
 
   // An unknown type is a mistake in the compiler, not in the user's program.
   // unit and never have no value to speak of, so one byte holds them.
-  def cType(typeId: Int): Unit = typeId match
-    case typed.intType => emit("int64_t")
-    case typed.unitType | typed.neverType => emit("uint8_t")
-    case _ => errors.fail(errors.Pos(0, 1, 1), "internal error: type without a C type")
+  def cType(typeId: Int): Unit =
+    if typeId == typed.intType then emit("int64_t")
+    else if typeId == typed.unitType || typeId == typed.neverType then emit("uint8_t")
+    else errors.fail(errors.Pos(0, 1, 1), "internal error: type without a C type")
 
   // Strings
 

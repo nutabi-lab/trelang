@@ -15,7 +15,7 @@ This document describes the plan. Anything not built yet may change.
 - Types and enum variants start with a capital letter, except built-in types. Variables and functions do not.
 - Declarations may be used before they appear.
 - Top-level `let` accepts literals and integer arithmetic only.
-- A parameter hides a function with the same name.
+- A parameter or variable hides a function with the same name.
 - Statements after a `return` are checked, but never run.
 - `print_int(n: int)` prints the number and a newline, until there are strings. A program may not define a function with a built-in function's name, but a variable may hide it.
 - `fn main() -> int`, optionally `fn main(args: []str) -> int`. Returning anything outside 0 to 255 panics.

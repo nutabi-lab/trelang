@@ -11,12 +11,6 @@ val intType = 0
 val unitType = 1
 val neverType = 2
 
-// As written in the source.
-def typeName(typeId: Int): String = typeId match
-  case `intType` => "int"
-  case `unitType` => "unit"
-  case `neverType` => "never"
-
 case class TypedExpr(pos: errors.Pos, typeId: Int, kind: TypedExprKind)
 
 enum TypedExprKind:
@@ -55,3 +49,10 @@ case class TypedFunction(
 
 // In source order.
 case class TypedProgram(functions: ArrayBuffer[TypedFunction])
+
+// As written in the source.
+def typeName(typeId: Int): String =
+  if typeId == intType then "int"
+  else if typeId == unitType then "unit"
+  else if typeId == neverType then "never"
+  else errors.fail(errors.Pos(0, 1, 1), "internal error: type without a name")
