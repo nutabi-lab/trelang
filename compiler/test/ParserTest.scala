@@ -298,11 +298,15 @@ class ParserTest extends munit.FunSuite:
     assertEquals(grouped("if a { 1 } else { 2 } + 3"), "(if a { 1 } else { 2 } + 3)")
     assertEquals(grouped("1 + if a { 1 } else { 2 }"), "(1 + if a { 1 } else { 2 })")
     assertEquals(grouped("f(if a { 1 } else { 2 }, 3)"), "f(if a { 1 } else { 2 }, 3)")
+    assertEquals(grouped("if a { 1 } else if b { 2 } else { 3 } + 4"),
+      "(if a { 1 } else if b { 2 } else { 3 } + 4)")
+    assertEquals(statements("if (return) { }"), List("if (return) { }"))
     assertEquals(statements("if if a { b } else { c } { d }"), List("if if a { b } else { c } { d }"))
 
   test("else may start the line after }, other parts of an if may not"):
     assertEquals(statements("if a { 1 }\nelse { 2 }"), List("if a { 1 } else { 2 }"))
     assertEquals(statements("if a {\n1\n}\n\nelse if b {\n2\n}"), List("if a { 1 } else if b { 2 }"))
+    assertEquals(statements("if a { 1 } else\nif b { 2 }"), List("if a { 1 } else if b { 2 }"))
     assertEquals(errorInFunction("if a\n{ 1 }"), (3, 1))
     assertEquals(errorInFunction("if a { 1 } else\n{ 2 }"), (3, 1))
     assertEquals(errorInFunction("(if a\n{ 1 })"), (3, 1))

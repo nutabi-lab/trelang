@@ -53,7 +53,7 @@ def printExpr(out: StringBuilder, expr: tree.Expr): Unit =
     case tree.ExprKind.Nested(block) => printBlock(out, block)
     case tree.ExprKind.If(condition, body, otherwise) =>
       out.append("if ")
-      printExpr(out, condition)
+      printOperand(out, condition)
       out.append(" ")
       printBlock(out, body)
       printElse(out, otherwise)
@@ -143,7 +143,7 @@ private def printInfix(out: StringBuilder, symbol: String, left: tree.Expr, righ
   printOperand(out, right)
   out.append(")")
 
-// A return takes everything after it, so as an operand it needs parentheses.
+// A return takes everything after it, so as an operand or a condition it needs parentheses.
 private def printOperand(out: StringBuilder, expr: tree.Expr): Unit =
   expr.kind match
     case tree.ExprKind.Return(_) =>

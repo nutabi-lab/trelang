@@ -115,7 +115,7 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
   // Takes only operators that bind tighter than minPower.
   def parseExpr(minPower: Int): tree.Expr =
     var left = parsePrefix()
-    // Kept here, because parentheses leave no node in the tree.
+    // Whether left is a comparison made here. The tree cannot tell, because parentheses leave no node.
     var compared = false
     while power(current().kind) > minPower && !newlineStops() do
       val comparing = power(current().kind) == comparisonPower
