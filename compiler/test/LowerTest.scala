@@ -456,6 +456,140 @@ class LowerTest extends munit.FunSuite:
     assertEquals(places(3), List((3, 8), (3, 1)))
     assertEquals(places(4), List((3, 19), (3, 1)))
 
+  // Loops, never, panic and exit
+
+  // The labels of a loop are its condition, its body and what follows, in this order.
+  test("a while tests its condition before each round"):
+    assertFunction("fn f(n: int) { var i = 0; while i < n { i += 1 } }", """
+      t2: int = 0
+      t1: int = t2
+      jump b1
+      b1:
+      t3: int = t1
+      t4: bool = t3 < t0
+      branch t4, b2, b3
+      b2:
+      t5: int = t1
+      t6: int = 1
+      t7: int = t5 + t6
+      t1: int = t7
+      t8: unit = ()
+      jump b1
+      b3:
+      t9: unit = ()
+      return t9
+    """)
+
+  test("an endless loop has no branch and nothing after it"):
+    assertFunction("fn f() -> never { while true { print_int(1) } }", """
+      jump b1
+      b1:
+      t0: int = 1
+      print_int(t0)
+      t1: unit = ()
+      jump b1
+    """)
+
+  test("break jumps out of the loop"):
+    assertFunction("fn f(c: bool) -> int { while true { if c { break } }; 1 }", """
+      jump b1
+      b1:
+      t1: bool = true
+      branch t1, b2, b3
+      b2:
+      branch t0, b4, b5
+      b4:
+      jump b3
+      b5:
+      t4: unit = ()
+      t2: unit = t4
+      jump b6
+      b6:
+      jump b1
+      b3:
+      t5: unit = ()
+      t6: int = 1
+      return t6
+    """)
+
+  test("continue jumps to the condition, and nothing after it is kept"):
+    assertFunction("fn f(c: bool) { while c { continue; print_int(1) } }", """
+      jump b1
+      b1:
+      branch t0, b2, b3
+      b2:
+      jump b1
+      b3:
+      t4: unit = ()
+      return t4
+    """)
+
+  test("after an inner loop, break means the outer one again"):
+    assertFunction("fn f(c: bool) { while c { while c { break }; break } }", """
+      jump b1
+      b1:
+      branch t0, b2, b3
+      b2:
+      jump b4
+      b4:
+      branch t0, b5, b6
+      b5:
+      jump b6
+      b6:
+      t2: unit = ()
+      jump b3
+      b3:
+      t4: unit = ()
+      return t4
+    """)
+
+  test("a break in a condition leaves the loop outside"):
+    assertFunction("fn f(c: bool) { while c { while (break) { print_int(1) } } }", """
+      jump b1
+      b1:
+      branch t0, b2, b3
+      b2:
+      jump b4
+      b4:
+      jump b3
+      b3:
+      t5: unit = ()
+      return t5
+    """)
+
+  test("nothing follows a panic"):
+    assertFunction("fn f(c: bool) -> int { if c { panic(\"no\"); print_int(1) }; 1 }", """
+      branch t0, b1, b2
+      b1:
+      panic("no")
+      unreachable
+      b2:
+      t5: unit = ()
+      t1: unit = t5
+      jump b3
+      b3:
+      t6: int = 1
+      return t6
+    """)
+
+  test("nothing follows an exit"):
+    assertBody("exit(3); 1", """
+      t0: int = 3
+      exit(t0)
+      unreachable
+    """)
+
+  test("nothing follows a call to a never function"):
+    assertFunction("fn f() -> int { stop() + one() }\nfn stop() -> never { stop() }", """
+      t0: never = stop()
+      unreachable
+    """)
+
+  test("panic, exit and the end of a loop have their expression's position"):
+    val program = lowerSource("fn main() -> int {\nwhile false { panic(\"a\") }\nexit(1)\n}")
+    val places = program.functions(0).blocks.map(b => b.instructions.map(i => place(i.pos)).toList).toList
+    assertEquals(places, List(Nil, List((2, 7)), List((2, 15)), List((2, 1), (3, 6), (3, 1))))
+
   test("assignments are at their statement"):
     val program = lowerSource("fn main() -> int {\nvar x = 1\nx += 2\nx\n}")
     val instructions = program.functions(0).blocks(0).instructions

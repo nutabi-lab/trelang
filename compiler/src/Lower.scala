@@ -20,6 +20,9 @@ private class Lowerer(function: typed.TypedFunction):
   var inBlock = true
   // Indexed by label: whether a jump that can run goes there.
   val usedLabels = ArrayBuffer[Boolean](true)
+  // Where continue and break go: the labels of the innermost loop. -1 outside loops.
+  var loopCondition = -1
+  var loopEnd = -1
   // Indexed by temporary.
   val tempTypes = ArrayBuffer[Int]()
 
@@ -56,22 +59,27 @@ private class Lowerer(function: typed.TypedFunction):
       for argument <- arguments do temps.append(lowerExpr(argument))
       val target = newTemp(expr.typeId)
       emit(expr.pos, ir.InstructionKind.Call(target, callee, temps))
+      if expr.typeId == typed.neverType then terminate(ir.Terminator.Unreachable)
       target
     case typed.TypedExprKind.PrintInt(value) =>
       val printed = lowerExpr(value)
       emit(expr.pos, ir.InstructionKind.PrintInt(printed))
       lowerUnit(expr.pos)
+    case typed.TypedExprKind.Panic(message) => lowerPanic(expr.pos, message)
+    case typed.TypedExprKind.Exit(code) => lowerExit(expr.pos, code)
     case typed.TypedExprKind.Block(statements, value) =>
       for statement <- statements do lowerStmt(statement)
       lowerExpr(value)
     case typed.TypedExprKind.If(condition, body, otherwise) =>
       lowerIf(expr.pos, expr.typeId, condition, body, otherwise)
+    case typed.TypedExprKind.While(condition, body) => lowerWhile(expr.pos, expr.typeId, condition, body)
+    case typed.TypedExprKind.Break => lowerLoopJump(expr.pos, loopEnd)
+    case typed.TypedExprKind.Continue => lowerLoopJump(expr.pos, loopCondition)
     case typed.TypedExprKind.Return(value) =>
       val returned = lowerExpr(value)
       terminate(ir.Terminator.Return(returned))
       // Nothing live reads it.
       returned
-    case _ => errors.fail(expr.pos, "not supported yet")
 
   def lowerNot(pos: errors.Pos, typeId: Int, operand: typed.TypedExpr): Int =
     val source = lowerExpr(operand)
@@ -123,6 +131,47 @@ private class Lowerer(function: typed.TypedFunction):
     val source = lowerExpr(value)
     emit(pos, ir.InstructionKind.Copy(result, source))
     jump(endLabel)
+
+  // A loop that is never has a true condition and no break, so there is nothing to test.
+  def lowerWhile(pos: errors.Pos, typeId: Int, condition: typed.TypedExpr, body: typed.TypedExpr): Int =
+    val conditionLabel = newLabel()
+    val bodyLabel = newLabel()
+    val endLabel = newLabel()
+    jump(conditionLabel)
+    startBlock(conditionLabel)
+    if typeId != typed.neverType then
+      val tested = lowerExpr(condition)
+      branch(tested, bodyLabel, endLabel)
+      startBlock(bodyLabel)
+    lowerLoopBody(body, conditionLabel, endLabel)
+    startBlock(endLabel)
+    lowerUnit(pos)
+
+  def lowerLoopBody(body: typed.TypedExpr, conditionLabel: Int, endLabel: Int): Unit =
+    val outerCondition = loopCondition
+    val outerEnd = loopEnd
+    loopCondition = conditionLabel
+    loopEnd = endLabel
+    lowerExpr(body)
+    jump(conditionLabel)
+    loopCondition = outerCondition
+    loopEnd = outerEnd
+
+  // A break or continue.
+  def lowerLoopJump(pos: errors.Pos, label: Int): Int =
+    jump(label)
+    lowerUnit(pos)
+
+  def lowerPanic(pos: errors.Pos, message: String): Int =
+    emit(pos, ir.InstructionKind.Panic(message))
+    terminate(ir.Terminator.Unreachable)
+    lowerUnit(pos)
+
+  def lowerExit(pos: errors.Pos, code: typed.TypedExpr): Int =
+    val status = lowerExpr(code)
+    emit(pos, ir.InstructionKind.Exit(status))
+    terminate(ir.Terminator.Unreachable)
+    lowerUnit(pos)
 
   def lowerStmt(stmt: typed.TypedStmt): Unit = stmt.kind match
     case typed.TypedStmtKind.Assign(local, op, value) => lowerAssign(stmt.pos, local, op, value)
