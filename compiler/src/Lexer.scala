@@ -48,9 +48,10 @@ private class Lexer(source: String, file: Int):
   val tokens = ArrayBuffer[Token]()
   val sourceLength = source.length()
 
-  def run(): Unit =
+  def run(): ArrayBuffer[Token] =
     while !atEnd() do consumeOne()
     addToken(TokenKind.Eof, idx, position())
+    tokens
 
   def consumeOne(): Unit =
     val c = current()
@@ -148,6 +149,4 @@ private class Lexer(source: String, file: Int):
   def position(): errors.Pos = errors.Pos(file, line, idx - lineStart + 1)
 
 def lex(source: String, file: Int): ArrayBuffer[Token] =
-  val lexer = Lexer(source, file)
-  lexer.run()
-  lexer.tokens
+  Lexer(source, file).run()
