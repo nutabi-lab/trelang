@@ -61,6 +61,7 @@ private class Lowerer(function: typed.TypedFunction):
       terminate(ir.Terminator.Return(returned))
       // Nothing live reads it.
       returned
+    case _ => errors.fail(expr.pos, "not supported yet")
 
   def lowerStmt(stmt: typed.TypedStmt): Unit = stmt.kind match
     case typed.TypedStmtKind.Assign(local, op, value) => lowerAssign(stmt.pos, local, op, value)
