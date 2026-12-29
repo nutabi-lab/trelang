@@ -282,7 +282,9 @@ class CheckerTest extends munit.FunSuite:
 
   test("a variable without a type needs a value"):
     assertBodyError("let x = return", 2, 9)
-    assertEquals(checkedBody("let x: int = return"), "{ $1 = return (); () }")
+    val f = checkSource(inFunction("let x: int = return")).functions(0)
+    assertEquals(shownBody(f), "{ $1 = return (); () }")
+    assertEquals(f.locals(1).typeId, typed.intType)
 
   test("no parameter or variable may be never"):
     assertBodyError("let x: never = return", 2, 8, "never")
@@ -304,6 +306,7 @@ class CheckerTest extends munit.FunSuite:
   test("two variables with the same name in one scope"):
     assertBodyError("let x = 1\nvar x = 2", 3, 1, "x")
     assertBodyError("{ let x = 1; let x = 2 }", 2, 14, "x")
+    assertBodyError("let x = 1; let x = missing", 2, 12, "duplicate variable: x")
     // Parameters are in the scope of the body.
     assertBodyError("let a = 2", 2, 1, "a")
 

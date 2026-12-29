@@ -7,9 +7,8 @@ import scala.collection.mutable.{ArrayBuffer, LinkedHashMap}
 def check(program: tree.Program, file: Int): typed.TypedProgram =
   Checker(program, file).checkProgram()
 
-// params maps each parameter's name to its index in paramTypes.
 private case class Signature(
-  params: LinkedHashMap[String, Int],
+  paramNames: ArrayBuffer[String],
   paramTypes: ArrayBuffer[Int],
   returnType: Int
 )
@@ -46,35 +45,31 @@ private class Checker(program: tree.Program, file: Int):
       signatures.append(signatureOf(function))
 
   def declareFunction(function: tree.FunctionDecl): Unit =
-    if function.name == "print_int" then
+    if isBuiltIn(function.name) then
       failName(function.pos, "cannot define built-in function", function.name)
     if functionIndexes.contains(function.name) then
       failName(function.pos, "duplicate function", function.name)
     functionIndexes(function.name) = functionIndexes.size
 
   def signatureOf(function: tree.FunctionDecl): Signature =
-    val params = LinkedHashMap[String, Int]()
+    val paramNames = ArrayBuffer[String]()
     val paramTypes = ArrayBuffer[Int]()
     for param <- function.parameters do
-      declareParameter(params, param)
+      if paramNames.contains(param.name) then failName(param.pos, "duplicate parameter", param.name)
+      paramNames.append(param.name)
       paramTypes.append(typeId(param.paramType))
-    Signature(params, paramTypes, returnTypeOf(function))
+    Signature(paramNames, paramTypes, returnTypeOf(function))
 
   def returnTypeOf(function: tree.FunctionDecl): Int = function.returnType match
     case Some(typeName) => typeId(typeName)
     case None => typed.unitType
-
-  def declareParameter(params: LinkedHashMap[String, Int], param: tree.Parameter): Unit =
-    if params.contains(param.name) then
-      failName(param.pos, "duplicate parameter", param.name)
-    params(param.name) = params.size
 
   // main(args: []str) must wait until there are slices.
   def checkMain(): Unit =
     if !functionIndexes.contains("main") then
       errors.fail(errors.Pos(file, 1, 1), "missing function main")
     val index = functionIndexes("main")
-    if !signatures(index).params.isEmpty then
+    if !signatures(index).paramNames.isEmpty then
       errors.fail(program.functions(index).pos, "main cannot have parameters")
     if signatures(index).returnType != typed.intType then
       errors.fail(program.functions(index).pos, "main must return int")
@@ -101,8 +96,8 @@ private class Checker(program: tree.Program, file: Int):
     scopes = ArrayBuffer[LinkedHashMap[String, Int]]()
     returnType = signature.returnType
     openScope()
-    for name <- signature.params.keys do
-      declareLocal(name, signature.paramTypes(signature.params(name)), false)
+    for i <- 0 until signature.paramNames.length do
+      declareLocal(signature.paramNames(i), signature.paramTypes(i), false)
 
   // Blocks
 
@@ -172,11 +167,12 @@ private class Checker(program: tree.Program, file: Int):
     declaredType: Option[tree.TypeName],
     value: tree.Expr
   ): typed.TypedStmt =
+    if scopes(scopes.length - 1).contains(name) then failName(pos, "duplicate variable", name)
     val expected = declaredTypeId(declaredType)
+    // Before the name is declared, so the value cannot use it.
     val checked = checkExprExpecting(value, expected)
     if expected == noType && checked.typeId == typed.neverType then
       failName(value.pos, "variable needs a type, because its value is never", name)
-    if scopes(scopes.length - 1).contains(name) then failName(pos, "duplicate variable", name)
     val local = declareLocal(name, if expected == noType then checked.typeId else expected, mutable)
     typed.TypedStmt(pos, typed.TypedStmtKind.Assign(local, None, checked))
 
@@ -206,8 +202,7 @@ private class Checker(program: tree.Program, file: Int):
     case Binding.Local(index) =>
       if !locals(index).mutable then failName(pos, "cannot assign to a let or parameter", name)
       index
-    case Binding.Function(_) => failName(pos, "cannot assign to a function", name)
-    case Binding.PrintInt => failName(pos, "cannot assign to a function", name)
+    case Binding.Function(_) | Binding.PrintInt => failName(pos, "cannot assign to a function", name)
 
   // Expressions
 
@@ -240,8 +235,7 @@ private class Checker(program: tree.Program, file: Int):
   def checkName(pos: errors.Pos, name: String): typed.TypedExpr = lookup(pos, name) match
     case Binding.Local(index) =>
       typed.TypedExpr(pos, locals(index).typeId, typed.TypedExprKind.Local(index))
-    case Binding.Function(_) => failName(pos, "function is not a value", name)
-    case Binding.PrintInt => failName(pos, "function is not a value", name)
+    case Binding.Function(_) | Binding.PrintInt => failName(pos, "function is not a value", name)
 
   def checkBinary(pos: errors.Pos, op: ops.BinaryOp, left: tree.Expr, right: tree.Expr): typed.TypedExpr =
     val checkedLeft = checkExprOfType(left, typed.intType)
@@ -308,7 +302,7 @@ private class Checker(program: tree.Program, file: Int):
     val scope = scopeOf(name)
     if scope >= 0 then Binding.Local(scopes(scope)(name))
     else if functionIndexes.contains(name) then Binding.Function(functionIndexes(name))
-    else if name == "print_int" then Binding.PrintInt
+    else if isBuiltIn(name) then Binding.PrintInt
     else failName(pos, "undefined name", name)
 
   // The innermost scope that has the name, or -1.
@@ -328,6 +322,8 @@ private class Checker(program: tree.Program, file: Int):
 
   def closeScope(): Unit =
     scopes.remove(scopes.length - 1)
+
+private def isBuiltIn(name: String): Boolean = name == "print_int"
 
 private def unitValue(pos: errors.Pos): typed.TypedExpr =
   typed.TypedExpr(pos, typed.unitType, typed.TypedExprKind.Unit)
