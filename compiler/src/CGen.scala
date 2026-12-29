@@ -44,7 +44,10 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
     declaration(function)
     emit(" {\n")
     temporaries(function)
-    for block <- function.blocks do blockBody(block)
+    for i <- 0 until function.blocks.length do
+      // Nothing jumps to the first block.
+      if i > 0 then labelLine(function.blocks(i).label)
+      blockBody(function.blocks(i))
     emit("}\n")
 
   // The parameters are already declared. An empty line separates the rest from the statements.
@@ -56,6 +59,10 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
     if function.tempTypes.length > function.paramCount then emit("\n")
 
   // Statements
+
+  def labelLine(label: Int): Unit =
+    labelName(label)
+    emit(":\n")
 
   def blockBody(block: ir.Block): Unit =
     for instruction <- block.instructions do
@@ -69,11 +76,11 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
   def statement(instruction: ir.Instruction): Unit = instruction.kind match
     case ir.InstructionKind.IntConst(target, value) => intConst(target, value)
     case ir.InstructionKind.Copy(target, source) => copy(target, source)
+    case ir.InstructionKind.Not(target, operand) => not(target, operand)
     case ir.InstructionKind.Binary(target, op, left, right) =>
       binary(instruction.pos, target, op, left, right)
     case ir.InstructionKind.Call(target, callee, arguments) => call(target, callee, arguments)
     case ir.InstructionKind.PrintInt(value) => printInt(value)
-    case _ => errors.fail(instruction.pos, "not supported yet")
 
   // C has no literal for the smallest int.
   def intConst(target: Int, value: Long): Unit =
@@ -85,6 +92,12 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
   def copy(target: Int, source: Int): Unit =
     assign(target)
     temp(source)
+    emit(";")
+
+  def not(target: Int, operand: Int): Unit =
+    assign(target)
+    emit("!")
+    temp(operand)
     emit(";")
 
   def call(target: Int, callee: Int, arguments: ArrayBuffer[Int]): Unit =
@@ -104,7 +117,22 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
       emit("return ")
       temp(value)
       emit(";")
-    case _ => errors.fail(errors.Pos(0, 1, 1), "not supported yet")
+    case ir.Terminator.Jump(label) => goTo(label)
+    case ir.Terminator.Branch(condition, thenLabel, elseLabel) =>
+      branch(condition, thenLabel, elseLabel)
+
+  def branch(condition: Int, thenLabel: Int, elseLabel: Int): Unit =
+    emit("if (")
+    temp(condition)
+    emit(")\n        ")
+    goTo(thenLabel)
+    nextStatement()
+    goTo(elseLabel)
+
+  def goTo(label: Int): Unit =
+    emit("goto ")
+    labelName(label)
+    emit(";")
 
   // Operators
 
@@ -124,7 +152,9 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
       plainBinary(target, op, left, right)
     case ops.BinaryOp.BitAnd | ops.BinaryOp.BitXor | ops.BinaryOp.BitOr =>
       plainBinary(target, op, left, right)
-    case _ => errors.fail(pos, "not supported yet")
+    case ops.BinaryOp.Equal | ops.BinaryOp.NotEqual => plainBinary(target, op, left, right)
+    case ops.BinaryOp.Less | ops.BinaryOp.LessEqual => plainBinary(target, op, left, right)
+    case ops.BinaryOp.Greater | ops.BinaryOp.GreaterEqual => plainBinary(target, op, left, right)
 
   // The builtin stores the result in target and returns whether it overflowed.
   // name is the operation in the builtin's name: add, sub or mul.
@@ -224,6 +254,10 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
       if i > 0 then emit(", ")
       temp(indexes(i))
 
+  def labelName(label: Int): Unit =
+    emit("b")
+    emitInt(label)
+
   def temp(index: Int): Unit =
     emit("t")
     emitInt(index)
@@ -234,10 +268,11 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
     emit(function.name)
 
   // An unknown type is a mistake in the compiler, not in the user's program.
-  // unit and never have no value to speak of, so one byte holds them.
+  // bool is 0 or 1. unit and never have no value to speak of. One byte holds any of them.
   def cType(typeId: Int): Unit =
     if typeId == typed.intType then emit("int64_t")
-    else if typeId == typed.unitType || typeId == typed.neverType then emit("uint8_t")
+    else if typeId == typed.boolType || typeId == typed.unitType || typeId == typed.neverType then
+      emit("uint8_t")
     else errors.fail(errors.Pos(0, 1, 1), "internal error: type without a C type")
 
   // Strings
