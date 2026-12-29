@@ -55,6 +55,39 @@ class LexerTest extends munit.FunSuite:
       List("a", "-", "1", "*", "b", "/", "c", "%", "d", "<<", "e", ">>", "f",
         "&", "g", "^", "h", "|", "i", ""))
 
+  test("assignment operators"):
+    val source = "= += -= *= /= %= <<= >>= &= ^= |="
+    assertEquals(
+      kinds(source),
+      List(
+        lexer.TokenKind.Equal,
+        lexer.TokenKind.PlusEqual, lexer.TokenKind.MinusEqual,
+        lexer.TokenKind.StarEqual, lexer.TokenKind.SlashEqual, lexer.TokenKind.PercentEqual,
+        lexer.TokenKind.LeftShiftEqual, lexer.TokenKind.RightShiftEqual,
+        lexer.TokenKind.AmpersandEqual, lexer.TokenKind.CaretEqual, lexer.TokenKind.PipeEqual,
+        lexer.TokenKind.Eof
+      )
+    )
+    assertEquals(texts(source),
+      List("=", "+=", "-=", "*=", "/=", "%=", "<<=", ">>=", "&=", "^=", "|=", ""))
+
+  test("assignment operators need no spaces around them"):
+    assertEquals(texts("a=1;b+=2;c<<=-3"),
+      List("a", "=", "1", ";", "b", "+=", "2", ";", "c", "<<=", "-", "3", ""))
+
+  test("an operator joins only an = directly after it"):
+    assertEquals(texts("a + = b"), List("a", "+", "=", "b", ""))
+    assertEquals(texts("a << = b"), List("a", "<<", "=", "b", ""))
+    assertEquals(texts("a +\n= b"), List("a", "+", "=", "b", ""))
+
+  test("an assignment operator can end the file"):
+    assertEquals(texts("a ="), List("a", "=", ""))
+    assertEquals(texts("a +="), List("a", "+=", ""))
+    assertEquals(texts("a <<="), List("a", "<<=", ""))
+
+  test("the token after an assignment operator has the right position"):
+    assertEquals(places("a<<=b +=c"), List((1, 1), (1, 2), (1, 5), (1, 7), (1, 9), (1, 10)))
+
   test("- is an arrow only directly before >"):
     assertEquals(kinds("->"), List(lexer.TokenKind.Arrow, lexer.TokenKind.Eof))
     assertEquals(kinds("-->"), List(lexer.TokenKind.Minus, lexer.TokenKind.Arrow, lexer.TokenKind.Eof))
@@ -67,24 +100,42 @@ class LexerTest extends munit.FunSuite:
     assertEquals(texts("a / / b"), List("a", "/", "/", "b", ""))
     assertEquals(texts("a /// b"), List("a", ""))
     assertEquals(texts("a /"), List("a", "/", ""))
+    assertEquals(texts("a //= b"), List("a", ""))
 
   test("the token after a two-character operator has the right position"):
     assertEquals(places("a<<b >>c"), List((1, 1), (1, 2), (1, 4), (1, 6), (1, 8), (1, 9)))
 
   test("keywords"):
-    assertEquals(kinds("fn return"), List(lexer.TokenKind.Fn, lexer.TokenKind.Return, lexer.TokenKind.Eof))
+    assertEquals(
+      kinds("fn return let var"),
+      List(
+        lexer.TokenKind.Fn, lexer.TokenKind.Return,
+        lexer.TokenKind.Let, lexer.TokenKind.Var,
+        lexer.TokenKind.Eof
+      )
+    )
+
+  test("_ is a token of its own only when it stands alone"):
+    assertEquals(
+      kinds("_ _x __ _1 x_"),
+      List(
+        lexer.TokenKind.Underscore, lexer.TokenKind.Name, lexer.TokenKind.Name,
+        lexer.TokenKind.Name, lexer.TokenKind.Name, lexer.TokenKind.Eof
+      )
+    )
+    assertEquals(texts("_ _x"), List("_", "_x", ""))
 
   test("names may contain keywords, digits and underscores"):
     assertEquals(
-      kinds("fnord returned _x a1 Fn int"),
+      kinds("fnord returned letter variable _x a1 Fn int"),
       List(
-        lexer.TokenKind.Name, lexer.TokenKind.Name, lexer.TokenKind.Name,
+        lexer.TokenKind.Name, lexer.TokenKind.Name, lexer.TokenKind.Name, lexer.TokenKind.Name, lexer.TokenKind.Name,
         lexer.TokenKind.Name, lexer.TokenKind.Name, lexer.TokenKind.Name,
         lexer.TokenKind.Eof
       )
     )
-    assertEquals(texts("fnord returned _x a1 Fn int"),
-      List("fnord", "returned", "_x", "a1", "Fn", "int", ""))
+    assertEquals(texts("fnord returned letter variable _x a1 Fn int"),
+      List("fnord", "returned", "letter", "variable", "_x", "a1", "Fn", "int", ""))
 
   test("integers keep their text, however long"):
     assertEquals(

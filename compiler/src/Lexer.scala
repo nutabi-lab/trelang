@@ -4,13 +4,18 @@ import scala.collection.mutable.ArrayBuffer
 
 enum TokenKind:
   case Eof
-  case Fn, Return
+  case Fn, Return, Let, Var
   case LeftParen, RightParen
   case LeftBrace, RightBrace
   case Comma, Colon, Semicolon, Arrow
   case Plus, Minus, Star, Slash, Percent
   case LeftShift, RightShift
   case Ampersand, Caret, Pipe
+  case Equal
+  case PlusEqual, MinusEqual, StarEqual, SlashEqual, PercentEqual
+  case LeftShiftEqual, RightShiftEqual
+  case AmpersandEqual, CaretEqual, PipeEqual
+  case Underscore
   case Name
   case Int
 
@@ -65,6 +70,13 @@ private class Lexer(source: String, file: Int):
     tokens.append(Token(kind, pos, text, newlineSeen))
     newlineSeen = false
 
+  def readMixedSymbol(after: Char, single: TokenKind, mixed: TokenKind): TokenKind =
+    if atEnd() || current() != after then
+      single
+    else
+      idx += 1
+      mixed
+
   def readNumber(): Unit =
     val start = idx
     val pos = position()
@@ -78,6 +90,9 @@ private class Lexer(source: String, file: Int):
     val kind = source.substring(start, idx) match
       case "fn" => TokenKind.Fn
       case "return" => TokenKind.Return
+      case "let" => TokenKind.Let
+      case "var" => TokenKind.Var
+      case "_" => TokenKind.Underscore
       case _ => TokenKind.Name
     addToken(kind, start, pos)
 
@@ -87,26 +102,30 @@ private class Lexer(source: String, file: Int):
     val c = current()
     idx += 1
     val kind = c match
-      case '+' => TokenKind.Plus
+      case '=' => TokenKind.Equal
+      case '+' => readMixedSymbol('=', TokenKind.Plus, TokenKind.PlusEqual)
       case '-' =>
-        if atEnd() || current() != '>' then TokenKind.Minus
-        else
+        if !atEnd() && current() == '>' then
           idx += 1
           TokenKind.Arrow
-      case '*' => TokenKind.Star
-      case '/' => TokenKind.Slash
-      case '%' => TokenKind.Percent
+        else if !atEnd() && current() == '=' then
+          idx += 1
+          TokenKind.MinusEqual
+        else TokenKind.Minus
+      case '*' => readMixedSymbol('=', TokenKind.Star, TokenKind.StarEqual)
+      case '/' => readMixedSymbol('=', TokenKind.Slash, TokenKind.SlashEqual)
+      case '%' => readMixedSymbol('=', TokenKind.Percent, TokenKind.PercentEqual)
       case '<' =>
         if atEnd() || current() != '<' then errors.fail(pos, "expected < after <")
         idx += 1
-        TokenKind.LeftShift
+        readMixedSymbol('=', TokenKind.LeftShift, TokenKind.LeftShiftEqual)
       case '>' =>
         if atEnd() || current() != '>' then errors.fail(pos, "expected > after >")
         idx += 1
-        TokenKind.RightShift
-      case '&' => TokenKind.Ampersand
-      case '^' => TokenKind.Caret
-      case '|' => TokenKind.Pipe
+        readMixedSymbol('=', TokenKind.RightShift, TokenKind.RightShiftEqual)
+      case '&' => readMixedSymbol('=', TokenKind.Ampersand, TokenKind.AmpersandEqual)
+      case '^' => readMixedSymbol('=', TokenKind.Caret, TokenKind.CaretEqual)
+      case '|' => readMixedSymbol('=', TokenKind.Pipe, TokenKind.PipeEqual)
       case '(' => TokenKind.LeftParen
       case ')' => TokenKind.RightParen
       case '{' => TokenKind.LeftBrace
