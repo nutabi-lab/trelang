@@ -1,0 +1,3 @@
+// expect-error: 2:4 panic
+fn panic() { }
+fn main() -> int { 0 }

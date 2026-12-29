@@ -1,0 +1,6 @@
+// expect-stdout: 1
+// expect-panic: 5:5 it broke
+fn main() -> int {
+    print_int(1)
+    panic("it broke")
+}

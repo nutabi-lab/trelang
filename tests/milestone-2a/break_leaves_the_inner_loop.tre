@@ -1,0 +1,20 @@
+// expect-stdout: 1
+// expect-stdout: 11
+// expect-stdout: 2
+// expect-stdout: 12
+// expect-stdout: 99
+fn main() -> int {
+    var i = 1
+    while i <= 2 {
+        var j = 0
+        while true {
+            if j == 1 { break }
+            print_int(i)
+            j += 1
+        }
+        print_int(10 + i)
+        i += 1
+    }
+    print_int(99)
+    0
+}

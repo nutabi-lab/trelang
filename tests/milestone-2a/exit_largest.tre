@@ -1,0 +1,2 @@
+// expect-exit: 255
+fn main() -> int { exit(255) }

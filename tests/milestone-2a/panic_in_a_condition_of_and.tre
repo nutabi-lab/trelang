@@ -1,0 +1,12 @@
+// expect-panic: 4:23 too big
+fn check(n: int) -> bool {
+    // The panic only runs if the left side is true.
+    let _ = n > 10 && panic("too big")
+    true
+}
+
+fn main() -> int {
+    let _ = check(5)
+    let _ = check(11)
+    0
+}

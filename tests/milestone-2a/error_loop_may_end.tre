@@ -1,0 +1,4 @@
+// expect-error: 3:5 expected int, got unit
+fn main() -> int {
+    while true { if false { break } }
+}

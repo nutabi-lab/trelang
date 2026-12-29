@@ -1,0 +1,4 @@
+// expect-panic: 3:5 exit code
+fn main() -> int {
+    exit(256)
+}

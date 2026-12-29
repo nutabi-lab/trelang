@@ -1,0 +1,10 @@
+// expect-exit: 8
+fn first_power_above(n: int) -> int {
+    var x = 1
+    while true {
+        if x > n { return x }
+        x *= 2
+    }
+}
+
+fn main() -> int { first_power_above(5) }

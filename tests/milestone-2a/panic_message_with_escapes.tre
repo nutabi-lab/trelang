@@ -1,0 +1,5 @@
+// expect-panic: 4:5 café "100%" \ it's ??/ %s
+fn main() -> int {
+    // The percent signs and question marks mean nothing special.
+    panic("café \"100%\" \\ it\'s ??/ %s")
+}

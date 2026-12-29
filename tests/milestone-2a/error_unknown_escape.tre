@@ -1,0 +1,4 @@
+// expect-error: 3:14 unknown escape
+fn main() -> int {
+    panic("ab\0")
+}

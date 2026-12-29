@@ -1,0 +1,4 @@
+// expect-error: 3:11 string is not closed
+fn main() -> int {
+    panic("text)
+}
