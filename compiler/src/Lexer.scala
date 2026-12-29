@@ -48,10 +48,18 @@ private class Lexer(source: String, file: Int):
   val tokens = ArrayBuffer[Token]()
   val sourceLength = source.length()
 
-  def current(): Char = source.charAt(idx)
-  def peek(): Char = if idx + 1 < sourceLength then source.charAt(idx + 1) else '\u0000'
-  def position(): errors.Pos = errors.Pos(file, line, idx - lineStart + 1)
-  def atEnd(): Boolean = idx >= sourceLength
+  def run(): Unit =
+    while !atEnd() do consumeOne()
+    addToken(TokenKind.Eof, idx, position())
+
+  def consumeOne(): Unit =
+    val c = current()
+    if c == '\n' then newline()
+    else if isWhitespace(c) then skipWhitespace()
+    else if startsComment(c, peek()) then skipComment()
+    else if isDigit(c) then readNumber()
+    else if isLetter(c) then readWord()
+    else readSymbol()
 
   def newline(): Unit =
     line += 1
@@ -64,18 +72,6 @@ private class Lexer(source: String, file: Int):
 
   def skipComment(): Unit =
     while !atEnd() && current() != '\n' do idx += 1
-
-  def addToken(kind: TokenKind, start: Int, pos: errors.Pos): Unit =
-    val text = source.substring(start, idx)
-    tokens.append(Token(kind, pos, text, newlineSeen))
-    newlineSeen = false
-
-  def readMixedSymbol(after: Char, single: TokenKind, mixed: TokenKind): TokenKind =
-    if atEnd() || current() != after then
-      single
-    else
-      idx += 1
-      mixed
 
   def readNumber(): Unit =
     val start = idx
@@ -103,29 +99,26 @@ private class Lexer(source: String, file: Int):
     idx += 1
     val kind = c match
       case '=' => TokenKind.Equal
-      case '+' => readMixedSymbol('=', TokenKind.Plus, TokenKind.PlusEqual)
+      case '+' => withEqual(TokenKind.Plus, TokenKind.PlusEqual)
       case '-' =>
-        if !atEnd() && current() == '>' then
+        if at('>') then
           idx += 1
           TokenKind.Arrow
-        else if !atEnd() && current() == '=' then
-          idx += 1
-          TokenKind.MinusEqual
-        else TokenKind.Minus
-      case '*' => readMixedSymbol('=', TokenKind.Star, TokenKind.StarEqual)
-      case '/' => readMixedSymbol('=', TokenKind.Slash, TokenKind.SlashEqual)
-      case '%' => readMixedSymbol('=', TokenKind.Percent, TokenKind.PercentEqual)
+        else withEqual(TokenKind.Minus, TokenKind.MinusEqual)
+      case '*' => withEqual(TokenKind.Star, TokenKind.StarEqual)
+      case '/' => withEqual(TokenKind.Slash, TokenKind.SlashEqual)
+      case '%' => withEqual(TokenKind.Percent, TokenKind.PercentEqual)
       case '<' =>
-        if atEnd() || current() != '<' then errors.fail(pos, "expected < after <")
+        if !at('<') then errors.fail(pos, "expected < after <")
         idx += 1
-        readMixedSymbol('=', TokenKind.LeftShift, TokenKind.LeftShiftEqual)
+        withEqual(TokenKind.LeftShift, TokenKind.LeftShiftEqual)
       case '>' =>
-        if atEnd() || current() != '>' then errors.fail(pos, "expected > after >")
+        if !at('>') then errors.fail(pos, "expected > after >")
         idx += 1
-        readMixedSymbol('=', TokenKind.RightShift, TokenKind.RightShiftEqual)
-      case '&' => readMixedSymbol('=', TokenKind.Ampersand, TokenKind.AmpersandEqual)
-      case '^' => readMixedSymbol('=', TokenKind.Caret, TokenKind.CaretEqual)
-      case '|' => readMixedSymbol('=', TokenKind.Pipe, TokenKind.PipeEqual)
+        withEqual(TokenKind.RightShift, TokenKind.RightShiftEqual)
+      case '&' => withEqual(TokenKind.Ampersand, TokenKind.AmpersandEqual)
+      case '^' => withEqual(TokenKind.Caret, TokenKind.CaretEqual)
+      case '|' => withEqual(TokenKind.Pipe, TokenKind.PipeEqual)
       case '(' => TokenKind.LeftParen
       case ')' => TokenKind.RightParen
       case '{' => TokenKind.LeftBrace
@@ -136,18 +129,23 @@ private class Lexer(source: String, file: Int):
       case _ => errors.fail(pos, unexpected(c))
     addToken(kind, start, pos)
 
-  def consumeOne(): Unit =
-    val c = current()
-    if c == '\n' then newline()
-    else if isWhitespace(c) then skipWhitespace()
-    else if startsComment(c, peek()) then skipComment()
-    else if isDigit(c) then readNumber()
-    else if isLetter(c) then readWord()
-    else readSymbol()
+  // Picks the kind of an operator that may have an = directly after it, and takes the =.
+  def withEqual(plain: TokenKind, assigning: TokenKind): TokenKind =
+    if at('=') then
+      idx += 1
+      assigning
+    else plain
 
-  def run(): Unit =
-    while !atEnd() do consumeOne()
-    addToken(TokenKind.Eof, idx, position())
+  def addToken(kind: TokenKind, start: Int, pos: errors.Pos): Unit =
+    val text = source.substring(start, idx)
+    tokens.append(Token(kind, pos, text, newlineSeen))
+    newlineSeen = false
+
+  def atEnd(): Boolean = idx >= sourceLength
+  def at(c: Char): Boolean = !atEnd() && current() == c
+  def current(): Char = source.charAt(idx)
+  def peek(): Char = if idx + 1 < sourceLength then source.charAt(idx + 1) else '\u0000'
+  def position(): errors.Pos = errors.Pos(file, line, idx - lineStart + 1)
 
 def lex(source: String, file: Int): ArrayBuffer[Token] =
   val lexer = Lexer(source, file)
