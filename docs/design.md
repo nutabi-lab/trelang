@@ -163,8 +163,8 @@ Generated C:
 - temporaries declared at the top of the function
 - structs forward-declared, then sorted by by-value containment
 - `tre_` before every name from the program and `rt_` for the runtime; instances and locals numbered
-- file paths in panics written with octal escapes for `"`, `\`, `?` and everything outside printable ASCII; an unescaped `??/` would be a backslash in C11
-- `INT64_MIN` for the smallest `int`; `unit` stored as one byte
+- file paths and messages in panics written with octal escapes for `"`, `\`, `?` and everything outside printable ASCII; an unescaped `??/` would be a backslash in C11
+- `INT64_MIN` for the smallest `int`; `bool`, `unit` and `never` stored as one byte
 - `#line` directives, once panics inside the prelude need them
 
 ## 11. Milestones
