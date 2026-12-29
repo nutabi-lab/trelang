@@ -9,6 +9,10 @@
 _Noreturn void rt_panic(const char *file, int64_t line, int64_t column,
                         const char *message);
 
+// Ends the program with the code. Panics if it is not from 0 to 255.
+_Noreturn void rt_exit(const char *file, int64_t line, int64_t column,
+                       int64_t code);
+
 // Prints the number and a newline to stdout.
 void rt_print_int(int64_t value);
 
