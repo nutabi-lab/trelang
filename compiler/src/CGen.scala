@@ -62,68 +62,66 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
     emit("\n")
 
   def statement(instruction: ir.Instruction): Unit = instruction.kind match
-    case ir.InstructionKind.IntConst(target, value) =>
-      assign(target)
-      if value == Long.MinValue then emit("INT64_MIN")
-      else emitInt(value)
+    case ir.InstructionKind.IntConst(target, value) => intConst(target, value)
+    case ir.InstructionKind.Binary(target, op, left, right) =>
+      binary(instruction.pos, target, op, left, right)
+    case ir.InstructionKind.Call(target, callee, arguments) => call(target, callee, arguments)
+
+  // C has no literal for the smallest int.
+  def intConst(target: Int, value: Long): Unit =
+    assign(target)
+    if value == Long.MinValue then emit("INT64_MIN")
+    else emitInt(value)
+    emit(";")
+
+  def call(target: Int, callee: Int, arguments: ArrayBuffer[Int]): Unit =
+    assign(target)
+    functionName(program.functions(callee))
+    emit("(")
+    temps(arguments)
+    emit(");")
+
+  def terminator(terminator: ir.Terminator): Unit = terminator match
+    case ir.Terminator.Return(value) =>
+      emit("return ")
+      temp(value)
       emit(";")
-    case ir.InstructionKind.Binary(target, op, left, right) => op match
-      case ops.BinaryOp.Add | ops.BinaryOp.Sub | ops.BinaryOp.Mul =>
-        checkedBuiltin(instruction.pos, target, op, left, right)
-      case ops.BinaryOp.Div | ops.BinaryOp.Rem =>
-        checkedDivRem(instruction.pos, target, op, left, right)
-      case ops.BinaryOp.ShiftLeft =>
-        checkedShiftLeft(instruction.pos, target, left, right)
-      case ops.BinaryOp.ShiftRight =>
-        checkedShiftRight(instruction.pos, target, left, right)
-      case ops.BinaryOp.BitAnd | ops.BinaryOp.BitOr | ops.BinaryOp.BitXor =>
-        bitwise(target, op, left, right)
-    case ir.InstructionKind.Call(target, callee, arguments) =>
-      assign(target)
-      functionName(program.functions(callee))
-      emit("(")
-      temps(arguments)
-      emit(");")
+
+  // Operators
+
+  def binary(pos: errors.Pos, target: Int, op: ops.BinaryOp, left: Int, right: Int): Unit = op match
+    case ops.BinaryOp.Add => overflowChecked(pos, "add", target, left, right)
+    case ops.BinaryOp.Sub => overflowChecked(pos, "sub", target, left, right)
+    case ops.BinaryOp.Mul => overflowChecked(pos, "mul", target, left, right)
+    case ops.BinaryOp.Div | ops.BinaryOp.Rem =>
+      checkDivisor(pos, right)
+      checkQuotient(pos, left, right)
+      plainBinary(target, op, left, right)
+    case ops.BinaryOp.ShiftLeft =>
+      checkShiftCount(pos, right)
+      shiftLeft(target, left, right)
+    case ops.BinaryOp.ShiftRight =>
+      checkShiftCount(pos, right)
+      plainBinary(target, op, left, right)
+    case ops.BinaryOp.BitAnd | ops.BinaryOp.BitXor | ops.BinaryOp.BitOr =>
+      plainBinary(target, op, left, right)
 
   // The builtin stores the result in target and returns whether it overflowed.
-  def checkedBuiltin(pos: errors.Pos, target: Int, op: ops.BinaryOp, left: Int, right: Int): Unit =
-    val builtin = op match
-      case ops.BinaryOp.Add => "if (__builtin_add_overflow("
-      case ops.BinaryOp.Sub => "if (__builtin_sub_overflow("
-      case ops.BinaryOp.Mul => "if (__builtin_mul_overflow("
-      case _ => errors.fail(pos, "internal error: operator without a builtin")
-    emit(builtin)
+  // name is the operation in the builtin's name: add, sub or mul.
+  def overflowChecked(pos: errors.Pos, name: String, target: Int, left: Int, right: Int): Unit =
+    emit("if (__builtin_")
+    emit(name)
+    emit("_overflow(")
     temp(left)
     emit(", ")
     temp(right)
     emit(", &")
     temp(target)
-    emit("))\n        ")
-    panic(pos, "integer overflow")
+    emit("))")
+    panicBranch(pos, "integer overflow")
 
-  def checkedDivRem(pos: errors.Pos, target: Int, op: ops.BinaryOp, left: Int, right: Int): Unit =
-    preDivRemCheck(pos, left, right)
-    uncheckedSimpleBinary(target, op, left, right)
-
-  def checkedShiftLeft(pos: errors.Pos, target: Int, left: Int, right: Int): Unit =
-    preShiftCheck(pos, right)
-    temp(target)
-    emit(" = (int64_t)((uint64_t)")
-    temp(left)
-    emit(" << ")
-    temp(right)
-    emit(");")
-
-  def checkedShiftRight(pos: errors.Pos, target: Int, left: Int, right: Int): Unit =
-    preShiftCheck(pos, right)
-    uncheckedSimpleBinary(target, ops.BinaryOp.ShiftRight, left, right)
-
-  def bitwise(target: Int, op: ops.BinaryOp, left: Int, right: Int): Unit =
-    uncheckedSimpleBinary(target, op, left, right)
-
-  def uncheckedSimpleBinary(target: Int, op: ops.BinaryOp, left: Int, right: Int): Unit =
-    temp(target)
-    emit(" = ")
+  def plainBinary(target: Int, op: ops.BinaryOp, left: Int, right: Int): Unit =
+    assign(target)
     temp(left)
     emit(" ")
     emit(ops.symbol(op))
@@ -131,33 +129,52 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
     temp(right)
     emit(";")
 
-  def preDivRemCheck(pos: errors.Pos, left: Int, right: Int): Unit =
+  // Shifting a negative number left is undefined in C, so the shift is done unsigned.
+  def shiftLeft(target: Int, left: Int, right: Int): Unit =
+    assign(target)
+    emit("(int64_t)((uint64_t)")
+    temp(left)
+    emit(" << ")
+    temp(right)
+    emit(");")
+
+  // Checks: each is an if that panics, then the start of the line for the next statement.
+
+  def checkDivisor(pos: errors.Pos, right: Int): Unit =
     emit("if (")
     temp(right)
-    emit(" == 0)\n        ")
-    panic(pos, "division by zero")
-    emit("\n    if (")
+    emit(" == 0)")
+    panicBranch(pos, "division by zero")
+    nextStatement()
+
+  // Only the smallest int divided by -1 does not fit.
+  def checkQuotient(pos: errors.Pos, left: Int, right: Int): Unit =
+    emit("if (")
     temp(left)
     emit(" == INT64_MIN && ")
     temp(right)
-    emit(" == -1)\n        ")
-    panic(pos, "integer overflow")
-    emit("\n    ")
+    emit(" == -1)")
+    panicBranch(pos, "integer overflow")
+    nextStatement()
 
-  def preShiftCheck(pos: errors.Pos, right: Int): Unit =
+  def checkShiftCount(pos: errors.Pos, right: Int): Unit =
     emit("if (")
     temp(right)
     emit(" < 0 || ")
     temp(right)
-    emit(" > 63)\n        ")
-    panic(pos, "shift out of range")
+    emit(" > 63)")
+    panicBranch(pos, "shift out of range")
+    nextStatement()
+
+  def nextStatement(): Unit =
     emit("\n    ")
 
-  def terminator(terminator: ir.Terminator): Unit = terminator match
-    case ir.Terminator.Return(value) =>
-      emit("return ")
-      temp(value)
-      emit(";")
+  // Panics
+
+  // The body of an if, on its own line.
+  def panicBranch(pos: errors.Pos, message: String): Unit =
+    emit("\n        ")
+    panic(pos, message)
 
   // message must not need escaping.
   def panic(pos: errors.Pos, message: String): Unit =
