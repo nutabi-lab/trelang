@@ -1,0 +1,7 @@
+// expect-exit: 5
+// A comment on its own line, then an empty one.
+//
+fn main() -> int { // after a brace
+    return 5 // after a statement
+}
+// The file ends without a newline.

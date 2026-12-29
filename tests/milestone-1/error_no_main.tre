@@ -1,0 +1,5 @@
+// There is no good place to point at, so only the message is checked.
+// expect-error: 1 main
+fn start() -> int {
+    return 1
+}

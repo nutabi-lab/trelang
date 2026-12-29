@@ -1,0 +1,12 @@
+// expect-error: 6:4 one
+fn one() -> int {
+    return 1
+}
+
+fn one() -> int {
+    return 2
+}
+
+fn main() -> int {
+    return one()
+}

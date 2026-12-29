@@ -1,0 +1,8 @@
+// expect-exit: 7
+fn main() -> int {
+    return seven()
+}
+
+fn seven() -> int {
+    return 7
+}

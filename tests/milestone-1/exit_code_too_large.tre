@@ -1,0 +1,5 @@
+// The runtime reports this one, so there is no source position to check.
+// expect-exit: 101
+fn main() -> int {
+    return 256
+}

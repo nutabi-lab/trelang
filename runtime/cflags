@@ -1,0 +1,4 @@
+-std=c11
+-O1
+-g
+-fno-strict-aliasing

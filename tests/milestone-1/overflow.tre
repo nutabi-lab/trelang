@@ -1,0 +1,9 @@
+// expect-panic: 4 overflow
+fn add(a: int, b: int) -> int {
+    // The panic points at the line of the addition.
+    return a + b
+}
+
+fn main() -> int {
+    return add(9223372036854775807, 1)
+}
