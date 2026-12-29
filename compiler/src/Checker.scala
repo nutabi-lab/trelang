@@ -325,7 +325,7 @@ private class Checker(program: tree.Program, file: Int):
     val first = checkExprExpecting(body, expected)
     val firstIsNever = first.typeId == typed.neverType
     // Without an expected type, the first branch decides it, unless it is never.
-    val otherExpected = if expected == noType && !firstIsNever then first.typeId else expected
+    val otherExpected = if firstIsNever then expected else first.typeId
     val second = checkExprExpecting(otherwise, otherExpected)
     val ifType = if firstIsNever then second.typeId else first.typeId
     typed.TypedExpr(pos, ifType, typed.TypedExprKind.If(condition, first, second))

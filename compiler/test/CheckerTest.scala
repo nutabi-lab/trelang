@@ -456,6 +456,7 @@ class CheckerTest extends munit.FunSuite:
   test("== and != also take two bools"):
     assertEquals(shown(variableValue("true == (a < 1)")), "(true == ($0 < 1))")
     assertEquals(variableValue("true != false").typeId, typed.boolType)
+    assertEquals(shown(variableValue("{ true } == true")), "({ true } == true)")
     assertBodyError("let x = true == 1", 2, 17, "expected bool, got int")
     assertBodyError("let x = 1 == true", 2, 14, "expected int, got bool")
 
@@ -526,6 +527,7 @@ class CheckerTest extends munit.FunSuite:
     assertBodyError("let x: int = if true { true } else { 1 }", 2, 24, "expected int, got bool")
     assertBodyError("let x: int = if true { 1 } else { true }", 2, 35, "expected int, got bool")
     assertBodyError("let x: int = if true { 1 } else { }", 2, 33, "expected int, got unit")
+    assertBodyError("let x: int = if true { } else { 1 }", 2, 22, "expected int, got unit")
     assertBodyError("let x: int = { if true { 1 } else { { () } } }", 2, 39, "expected int, got unit")
     assertError(beforeMain("fn g() -> int { if true { 1 } else { () } }"), 1, 38, "expected int, got unit")
 
