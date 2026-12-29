@@ -326,6 +326,27 @@ class ParserTest extends munit.FunSuite:
     assertEquals(statements("if a &&\nb { }"), List("if (a && b) { }"))
     assertEquals(statements("if (a\n&& b) { }"), List("if (a && b) { }"))
 
+  test("while"):
+    assertEquals(statements("while a < 3 { f(a) }"), List("while (a < 3) { f(a) }"))
+    assertEquals(statements("while a {\nb = 1\nif c { break }\ncontinue\n}\nd"),
+      List("while a { b = 1; if c { break }; continue }", "d"))
+    assertEquals(statements("let x = while a { }"), List("let x = while a { }"))
+    assertEquals(statements("(while a {\nb\n(c)\n})"), List("while a { b; c }"))
+
+  test("the { of a while is on the same line"):
+    assertEquals(errorInFunction("while a\n{ }"), (3, 1))
+    assertEquals(errorInFunction("while a f()"), (2, 9))
+
+  test("break and continue have no value"):
+    assertEquals(statements("a && break || continue"), List("((a && break) || continue)"))
+    assertEquals(errorInFunction("break 1"), (2, 7))
+    assertEquals(errorInFunction("continue f()"), (2, 10))
+    assertEquals(statements("break\n1"), List("break", "1"))
+
+  test("strings"):
+    assertEquals(grouped("panic(\"a\\n\\\"b\\\"\")"), "panic(\"a\\n\\\"b\\\"\")")
+    assertEquals(grouped("\"\" == x"), "(\"\" == x)")
+
   test("incomplete ifs"):
     assertEquals(errorInFunction("if a"), (3, 1))
     assertEquals(errorInFunction("if a f()"), (2, 6))
@@ -468,6 +489,10 @@ class ParserTest extends munit.FunSuite:
     assertEquals(place(returned("!a").pos), (2, 8))
     assertEquals(place(returned("true").pos), (2, 8))
     assertEquals(place(returned("if a { 1 } else { 2 }").pos), (2, 8))
+    assertEquals(place(returned("while a { }").pos), (2, 8))
+    assertEquals(place(returned("break").pos), (2, 8))
+    assertEquals(place(returned("continue").pos), (2, 8))
+    assertEquals(place(returned("\"a\"").pos), (2, 8))
 
   test("a call is at its callee"):
     assertEquals(place(returned("f(1)").pos), (2, 8))
@@ -528,6 +553,7 @@ class ParserTest extends munit.FunSuite:
     assertEquals(errorMessage(inFunction("if a f()")), "expected {")
     assertEquals(errorMessage(inFunction("if a { } else f()")), "expected { or if")
     assertEquals(errorMessage(inFunction("if a\n{ }")), "{ must be on the same line as if")
+    assertEquals(errorMessage(inFunction("while a\n{ }")), "{ must be on the same line as while")
     assertEquals(errorMessage(inFunction("if a { } else\n{ }")), "{ must be on the same line as else")
     assertEquals(errorMessage(inFunction("- 1")), "a statement cannot start with - and a space")
     assertEquals(errorMessage(inFunction("return f(1 2)")), "expected , or )")
