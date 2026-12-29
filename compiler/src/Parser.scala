@@ -72,10 +72,7 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
   def parseStmt(): tree.Stmt = current().kind match
     case lexer.TokenKind.Let | lexer.TokenKind.Var => parseDeclare()
     case lexer.TokenKind.Minus =>
-      val currentPos = current().position
-      val nextPos = tokens(idx + 1).position
-      if nextPos.line != currentPos.line || nextPos.column - currentPos.column != 1 then
-        failHere("a statement cannot start with - and a space")
+      expectNoSpaceAfterMinus()
       parseExprStmt()
     case _ => parseExprStmt()
 
@@ -119,28 +116,29 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
     left
 
   def parsePrefix(): tree.Expr =
-    val c = current()
-    c.kind match
-      case lexer.TokenKind.Minus =>
-        advance()
-        val kind = if current().kind == lexer.TokenKind.Int then
-          tree.ExprKind.IntLiteral(c.text + advance().text)
-        else
-          tree.ExprKind.Negate(parsePrefix())
-        tree.Expr(c.position, kind)
+    current().kind match
+      case lexer.TokenKind.Minus => parseMinus()
       case lexer.TokenKind.Return => parseReturn()
       case _ => parsePostfix()
+
+  // A - directly before a number is part of the literal.
+  def parseMinus(): tree.Expr =
+    val minus = advance()
+    val kind =
+      if at(lexer.TokenKind.Int) then tree.ExprKind.IntLiteral(minus.text + advance().text)
+      else tree.ExprKind.Negate(parsePrefix())
+    tree.Expr(minus.position, kind)
+
+  def parseReturn(): tree.Expr =
+    val keyword = advance()
+    val value = if returnEnds() then None else Some(parseExpr(0))
+    tree.Expr(keyword.position, tree.ExprKind.Return(value))
 
   def parsePostfix(): tree.Expr =
     var expr = parsePrimary()
     while at(lexer.TokenKind.LeftParen) && !newlineStops() do
       expr = tree.Expr(expr.pos, tree.ExprKind.Call(expr, parseArguments()))
     expr
-
-  def parseReturn(): tree.Expr =
-    val keyword = advance()
-    val value = if returnEnds() then None else Some(parseExpr(0))
-    tree.Expr(keyword.position, tree.ExprKind.Return(value))
 
   def parseArguments(): ArrayBuffer[tree.Expr] =
     val arguments = ArrayBuffer[tree.Expr]()
@@ -203,6 +201,21 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
     if !at(lexer.TokenKind.Semicolon) && !at(lexer.TokenKind.RightBrace) && !current().newlineBefore then
       failHere("expected ;, }, or newline")
 
+  // Otherwise the line would look like the rest of the one before it.
+  def expectNoSpaceAfterMinus(): Unit =
+    val minus = current().position
+    val next = tokens(idx + 1).position
+    if next.line != minus.line || next.column != minus.column + 1 then
+      failHere("a statement cannot start with - and a space")
+
+  // Whether a return has no value.
+  def returnEnds(): Boolean =
+    current().newlineBefore ||
+    at(lexer.TokenKind.RightBrace) ||
+    at(lexer.TokenKind.RightParen) ||
+    at(lexer.TokenKind.Comma) ||
+    at(lexer.TokenKind.Semicolon)
+
   def skipSemicolons(): Unit =
     while at(lexer.TokenKind.Semicolon) do advance()
 
@@ -233,12 +246,6 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
   def at(kind: lexer.TokenKind): Boolean = current().kind == kind
   def newlineStops(): Boolean = newlineEnds && current().newlineBefore
   def failHere(message: String): Nothing = errors.fail(current().position, message)
-  def returnEnds(): Boolean =
-    current().newlineBefore ||
-    at(lexer.TokenKind.RightBrace) ||
-    at(lexer.TokenKind.RightParen) ||
-    at(lexer.TokenKind.Comma) ||
-    at(lexer.TokenKind.Semicolon)
 
 // How tightly an infix operator binds; 0 means the token is not one.
 private def power(kind: lexer.TokenKind): Int = kind match
