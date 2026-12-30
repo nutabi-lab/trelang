@@ -1,4 +1,4 @@
-// expect-error: 3:16 unit
+// expect-error: 3:13 unit
 fn main() -> int {
     let x = () == ()
     0

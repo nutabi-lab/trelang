@@ -5,8 +5,7 @@ import scala.collection.mutable.ArrayBuffer
 // The syntax tree: what the parser builds and the checker reads.
 // Each pos is where the checker reports an error about that node.
 
-// pos is the operator of a Binary, And or Or, the callee's pos for a Call, and otherwise the first
-// character: the keyword of a Return, If, While, Break or Continue, and the { of a block.
+// pos covers the whole expression, with any parentheses around it.
 case class Expr(pos: errors.Pos, kind: ExprKind)
 
 enum ExprKind:
@@ -19,9 +18,11 @@ enum ExprKind:
   // The value ().
   case Unit
   case Name(name: String)
-  case Negate(operand: Expr)
+  // opPos is the -.
+  case Negate(opPos: errors.Pos, operand: Expr)
   case Not(operand: Expr)
-  case Binary(op: ops.BinaryOp, left: Expr, right: Expr)
+  // opPos is the operator.
+  case Binary(op: ops.BinaryOp, opPos: errors.Pos, left: Expr, right: Expr)
   case And(left: Expr, right: Expr)
   case Or(left: Expr, right: Expr)
   case Call(callee: Expr, arguments: ArrayBuffer[Expr])
@@ -33,10 +34,10 @@ enum ExprKind:
   case Break
   case Continue
 
-// pos is the {. If the last statement is an Expression, it is the block's value.
+// pos is from the { to the }. If the last statement is an Expression, it is the block's value.
 case class Block(pos: errors.Pos, statements: ArrayBuffer[Stmt])
 
-// pos is the keyword of a Declare, the = or += of an Assign, and the pos of an Expression's value.
+// pos is the name or _ of a Declare, the = or += of an Assign, and the pos of an Expression's value.
 case class Stmt(pos: errors.Pos, kind: StmtKind)
 
 enum StmtKind:

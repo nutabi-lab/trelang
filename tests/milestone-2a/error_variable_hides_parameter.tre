@@ -1,4 +1,4 @@
-// expect-error: 3:5 a
+// expect-error: 3:9 a
 fn f(a: int) -> int {
     let a = 2
     a

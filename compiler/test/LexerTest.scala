@@ -13,8 +13,17 @@ class LexerTest extends munit.FunSuite:
   def afterNewline(source: String): List[String] =
     lexer.lex(source, 0).filter(_.newlineBefore).map(_.text).toList
 
-  def errorAt(source: String): errors.Pos =
+  def errorPos(source: String): errors.Pos =
     intercept[errors.CompileError](lexer.lex(source, 0)).pos
+
+  def errorAt(source: String): (Int, Int) =
+    val pos = errorPos(source)
+    (pos.line, pos.column)
+
+  // Line and column of the first character after the error.
+  def errorEnd(source: String): (Int, Int) =
+    val pos = errorPos(source)
+    (pos.endLine, pos.endColumn)
 
   def errorMessage(source: String): String =
     intercept[errors.CompileError](lexer.lex(source, 0)).getMessage
@@ -194,24 +203,24 @@ class LexerTest extends munit.FunSuite:
     assertEquals(texts("\"caf\u00c3\u00a9\""), List("caf\u00c3\u00a9", ""))
 
   test("unknown escapes are errors at the backslash"):
-    assertEquals(errorAt("\"ab\\x\""), errors.Pos(0, 1, 4))
-    assertEquals(errorAt("\"\\0\""), errors.Pos(0, 1, 2))
+    assertEquals(errorAt("\"ab\\x\""), (1, 4))
+    assertEquals(errorAt("\"\\0\""), (1, 2))
     assertEquals(errorMessage("\"\\0\""), "unknown escape")
 
   test("a string that is not closed is an error at its start"):
-    assertEquals(errorAt("a \"bc"), errors.Pos(0, 1, 3))
-    assertEquals(errorAt("a \"bc\n\""), errors.Pos(0, 1, 3))
-    assertEquals(errorAt("\"\\\""), errors.Pos(0, 1, 1))
-    assertEquals(errorAt("\"\\"), errors.Pos(0, 1, 1))
-    assertEquals(errorAt("\"a\\\n\""), errors.Pos(0, 1, 1))
+    assertEquals(errorAt("a \"bc"), (1, 3))
+    assertEquals(errorAt("a \"bc\n\""), (1, 3))
+    assertEquals(errorAt("\"\\\""), (1, 1))
+    assertEquals(errorAt("\"\\"), (1, 1))
+    assertEquals(errorAt("\"a\\\n\""), (1, 1))
     assertEquals(errorMessage("\"a"), "string is not closed")
     assertEquals(errorMessage("\"a\r\n"), "string is not closed")
     assertEquals(errorMessage("\"a\rb\""), "control character in a string")
 
   test("control characters in a string are errors"):
-    assertEquals(errorAt("\"a\tb\""), errors.Pos(0, 1, 3))
-    assertEquals(errorAt("\"a\u007f\""), errors.Pos(0, 1, 3))
-    assertEquals(errorAt("\"a\u001f\""), errors.Pos(0, 1, 3))
+    assertEquals(errorAt("\"a\tb\""), (1, 3))
+    assertEquals(errorAt("\"a\u007f\""), (1, 3))
+    assertEquals(errorAt("\"a\u001f\""), (1, 3))
     assertEquals(errorMessage("\"\t\""), "control character in a string")
 
   test("the token after a string has the right position"):
@@ -237,7 +246,23 @@ class LexerTest extends munit.FunSuite:
     assertEquals(places("\ta"), List((1, 2), (1, 3)))
 
   test("positions carry the file number"):
-    assertEquals(lexer.lex("a", 7)(0).position, errors.Pos(7, 1, 1))
+    assertEquals(lexer.lex("a", 7)(0).position, errors.Pos(7, 1, 1, 1, 2))
+
+  test("a token's position ends after its last character"):
+    val ends = lexer.lex("abc <<= 12\n\"a\\n\" (", 0).map(t => (t.position.endLine, t.position.endColumn)).toList
+    assertEquals(ends, List((1, 4), (1, 8), (1, 11), (2, 6), (2, 8), (2, 8)))
+
+  test("the position of the end of file is empty"):
+    assertEquals(lexer.lex("a\n", 0)(1).position, errors.Pos(0, 2, 1, 2, 1))
+
+  test("errors cover the whole wrong part"):
+    assertEquals(errorEnd("a $ b"), (1, 4))
+    assertEquals(errorEnd("\"ab\\xc\""), (1, 6))
+    assertEquals(errorEnd("\"a\tb\""), (1, 4))
+    // A string that is not closed goes on to the end of its line.
+    assertEquals(errorEnd("\"abc\nd"), (1, 5))
+    assertEquals(errorEnd("\"abc\r\nd"), (1, 5))
+    assertEquals(errorEnd("\"abc\\"), (1, 6))
 
   test("newlineBefore marks the first token after a newline"):
     assertEquals(afterNewline("a b\nc d\n\n\ne"), List("c", "e"))
@@ -253,7 +278,7 @@ class LexerTest extends munit.FunSuite:
     assertEquals(afterNewline("a\n"), List(""))
 
   test("unknown characters are errors"):
-    assertEquals(errorAt("a\n  $"), errors.Pos(0, 2, 3))
+    assertEquals(errorAt("a\n  $"), (2, 3))
 
   test("an unknown byte that is not printable ASCII is shown as a number"):
     assertEquals(errorMessage("$"), "unexpected character $")

@@ -48,10 +48,10 @@ private class Lowerer(function: typed.TypedFunction):
       lowerConst(expr.pos, expr.typeId, if value then 1L else 0L)
     case typed.TypedExprKind.Local(index) => lowerRead(expr.pos, index)
     case typed.TypedExprKind.Not(operand) => lowerNot(expr.pos, expr.typeId, operand)
-    case typed.TypedExprKind.Binary(op, left, right) =>
+    case typed.TypedExprKind.Binary(op, opPos, left, right) =>
       val loweredLeft = lowerExpr(left)
       val loweredRight = lowerExpr(right)
-      lowerBinary(expr.pos, expr.typeId, op, loweredLeft, loweredRight)
+      lowerBinary(opPos, expr.typeId, op, loweredLeft, loweredRight)
     case typed.TypedExprKind.And(left, right) => lowerShortCircuit(expr.pos, left, right, true)
     case typed.TypedExprKind.Or(left, right) => lowerShortCircuit(expr.pos, left, right, false)
     case typed.TypedExprKind.Call(callee, arguments) =>

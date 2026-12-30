@@ -69,7 +69,7 @@ private class Checker(program: tree.Program, file: Int):
   // main(args: []str) must wait until there are slices.
   def checkMain(): Unit =
     if !functionIndexes.contains("main") then
-      errors.fail(errors.Pos(file, 1, 1), "missing function main")
+      errors.fail(errors.emptyPos(file, 1, 1), "missing function main")
     val index = functionIndexes("main")
     if !signatures(index).paramNames.isEmpty then
       errors.fail(program.functions(index).pos, "main cannot have parameters")
@@ -135,10 +135,10 @@ private class Checker(program: tree.Program, file: Int):
       case Some(expr) => checkExprExpecting(expr, expected)
       case None => unitValue(blockPos)
 
-  // A value after a never statement is never reached, so it is unused.
+  // A value after a never statement is never reached, so it must be one that can be left unused.
   def checkUnreachedValue(blockPos: errors.Pos, value: Option[tree.Expr]): typed.TypedExpr =
     value match
-      case Some(expr) => checkUnusedValue(expr)
+      case Some(expr) => checkUnitValue(expr, "this value is never reached")
       case None => unitValue(blockPos)
 
   // Statements
@@ -158,9 +158,12 @@ private class Checker(program: tree.Program, file: Int):
       typed.unitType
 
   def checkUnusedValue(expr: tree.Expr): typed.TypedExpr =
+    checkUnitValue(expr, "unused value, write let _ = to discard it")
+
+  // An expression whose value nothing takes, so it must be a unit or never.
+  def checkUnitValue(expr: tree.Expr, message: String): typed.TypedExpr =
     val checked = checkExpr(expr, noType)
-    if !fits(checked.typeId, typed.unitType) then
-      errors.fail(expr.pos, "unused value, write let _ = to discard it")
+    if !fits(checked.typeId, typed.unitType) then errors.fail(expr.pos, message)
     checked
 
   def checkDiscard(
@@ -224,10 +227,9 @@ private class Checker(program: tree.Program, file: Int):
       errors.fail(expr.pos, "a string is only allowed as the argument of panic")
     case tree.ExprKind.Unit => unitValue(expr.pos)
     case tree.ExprKind.Name(name) => checkName(expr.pos, name)
-    case tree.ExprKind.Negate(operand) =>
-      checkBinary(expr.pos, ops.BinaryOp.Sub, tree.Expr(expr.pos, tree.ExprKind.IntLiteral("0")), operand)
+    case tree.ExprKind.Negate(opPos, operand) => checkNegate(expr.pos, opPos, operand)
     case tree.ExprKind.Not(operand) => checkNot(expr.pos, operand)
-    case tree.ExprKind.Binary(op, left, right) => checkBinary(expr.pos, op, left, right)
+    case tree.ExprKind.Binary(op, opPos, left, right) => checkBinary(expr.pos, opPos, op, left, right)
     case tree.ExprKind.And(left, right) => checkAnd(expr.pos, left, right)
     case tree.ExprKind.Or(left, right) => checkOr(expr.pos, left, right)
     case tree.ExprKind.Call(callee, arguments) => checkCall(expr.pos, callee, arguments)
@@ -263,15 +265,27 @@ private class Checker(program: tree.Program, file: Int):
     val checked = checkExprOfType(operand, typed.boolType)
     typed.TypedExpr(pos, typed.boolType, typed.TypedExprKind.Not(checked))
 
-  def checkBinary(pos: errors.Pos, op: ops.BinaryOp, left: tree.Expr, right: tree.Expr): typed.TypedExpr =
+  // -x is 0 - x.
+  def checkNegate(pos: errors.Pos, opPos: errors.Pos, operand: tree.Expr): typed.TypedExpr =
+    val zero = tree.Expr(pos, tree.ExprKind.IntLiteral("0"))
+    checkBinary(pos, opPos, ops.BinaryOp.Sub, zero, operand)
+
+  def checkBinary(
+    pos: errors.Pos,
+    opPos: errors.Pos,
+    op: ops.BinaryOp,
+    left: tree.Expr,
+    right: tree.Expr
+  ): typed.TypedExpr =
     op match
-      case ops.BinaryOp.Equal | ops.BinaryOp.NotEqual => checkEquality(pos, op, left, right)
+      case ops.BinaryOp.Equal | ops.BinaryOp.NotEqual => checkEquality(pos, opPos, op, left, right)
       case ops.BinaryOp.Less | ops.BinaryOp.LessEqual | ops.BinaryOp.Greater | ops.BinaryOp.GreaterEqual =>
-        checkIntOperands(pos, op, left, right, typed.boolType)
-      case _ => checkIntOperands(pos, op, left, right, typed.intType)
+        checkIntOperands(pos, opPos, op, left, right, typed.boolType)
+      case _ => checkIntOperands(pos, opPos, op, left, right, typed.intType)
 
   def checkIntOperands(
     pos: errors.Pos,
+    opPos: errors.Pos,
     op: ops.BinaryOp,
     left: tree.Expr,
     right: tree.Expr,
@@ -279,15 +293,21 @@ private class Checker(program: tree.Program, file: Int):
   ): typed.TypedExpr =
     val checkedLeft = checkExprOfType(left, typed.intType)
     val checkedRight = checkExprOfType(right, typed.intType)
-    typed.TypedExpr(pos, resultType, typed.TypedExprKind.Binary(op, checkedLeft, checkedRight))
+    typed.TypedExpr(pos, resultType, typed.TypedExprKind.Binary(op, opPos, checkedLeft, checkedRight))
 
   // The first side that is not never decides the type of the operands.
-  def checkEquality(pos: errors.Pos, op: ops.BinaryOp, left: tree.Expr, right: tree.Expr): typed.TypedExpr =
+  def checkEquality(
+    pos: errors.Pos,
+    opPos: errors.Pos,
+    op: ops.BinaryOp,
+    left: tree.Expr,
+    right: tree.Expr
+  ): typed.TypedExpr =
     val checkedLeft = checkExpr(left, noType)
     val leftIsNever = checkedLeft.typeId == typed.neverType
     val checkedRight = checkExprExpecting(right, if leftIsNever then noType else checkedLeft.typeId)
     requireComparable(pos, if leftIsNever then checkedRight.typeId else checkedLeft.typeId)
-    typed.TypedExpr(pos, typed.boolType, typed.TypedExprKind.Binary(op, checkedLeft, checkedRight))
+    typed.TypedExpr(pos, typed.boolType, typed.TypedExprKind.Binary(op, opPos, checkedLeft, checkedRight))
 
   def requireComparable(pos: errors.Pos, operandType: Int): Unit =
     if !fits(operandType, typed.intType) && operandType != typed.boolType then
@@ -371,7 +391,7 @@ private class Checker(program: tree.Program, file: Int):
     val name = calleeName(callee)
     lookup(callee.pos, name) match
       case Binding.Function(index) => checkFunctionCall(pos, name, index, arguments)
-      case Binding.BuiltIn => checkBuiltInCall(pos, name, arguments)
+      case Binding.BuiltIn => checkBuiltInCall(pos, callee.pos, name, arguments)
       case Binding.Local(_) => failName(callee.pos, "variable cannot be called", name)
 
   def calleeName(callee: tree.Expr): String = callee.kind match
@@ -390,10 +410,16 @@ private class Checker(program: tree.Program, file: Int):
     typed.TypedExpr(pos, signature.returnType, typed.TypedExprKind.Call(index, checkedArguments))
 
   // Every built-in takes one argument.
-  def checkBuiltInCall(pos: errors.Pos, name: String, arguments: ArrayBuffer[tree.Expr]): typed.TypedExpr =
+  // panic and exit report their panics at the name: pos also covers parentheses around the call.
+  def checkBuiltInCall(
+    pos: errors.Pos,
+    namePos: errors.Pos,
+    name: String,
+    arguments: ArrayBuffer[tree.Expr]
+  ): typed.TypedExpr =
     checkArgumentCount(pos, name, arguments, 1)
-    if name == "panic" then checkPanic(pos, arguments(0))
-    else if name == "exit" then checkExit(pos, arguments(0))
+    if name == "panic" then checkPanic(namePos, arguments(0))
+    else if name == "exit" then checkExit(namePos, arguments(0))
     else checkPrintInt(pos, arguments(0))
 
   def checkPrintInt(pos: errors.Pos, argument: tree.Expr): typed.TypedExpr =

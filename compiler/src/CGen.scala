@@ -286,7 +286,7 @@ private class CGenerator(program: ir.Program, files: ArrayBuffer[String]):
     if typeId == typed.intType then emit("int64_t")
     else if typeId == typed.boolType || typeId == typed.unitType || typeId == typed.neverType then
       emit("uint8_t")
-    else errors.fail(errors.Pos(0, 1, 1), "internal error: type without a C type")
+    else errors.fail(errors.emptyPos(0, 1, 1), "internal error: type without a C type")
 
   // Strings
 

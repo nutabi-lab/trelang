@@ -49,6 +49,8 @@ Mistakes in the source are reported with their position:
 
 ```
 add.tre:6:12: error: undefined name: ad
+    return ad(40, 2)
+           ^^
 ```
 
 A program that goes wrong while running, for example because a sum does not fit in 64 bits, stops with exit code 101:

@@ -35,7 +35,7 @@ def printExpr(out: StringBuilder, expr: tree.Expr): Unit =
     case tree.ExprKind.StringLiteral(value) => printString(out, value)
     case tree.ExprKind.Unit => out.append("()")
     case tree.ExprKind.Name(name) => out.append(name)
-    case tree.ExprKind.Negate(operand) =>
+    case tree.ExprKind.Negate(_, operand) =>
       out.append("(-")
       printOperand(out, operand)
       out.append(")")
@@ -43,7 +43,7 @@ def printExpr(out: StringBuilder, expr: tree.Expr): Unit =
       out.append("(!")
       printOperand(out, operand)
       out.append(")")
-    case tree.ExprKind.Binary(op, left, right) => printInfix(out, ops.symbol(op), left, right)
+    case tree.ExprKind.Binary(op, _, left, right) => printInfix(out, ops.symbol(op), left, right)
     case tree.ExprKind.And(left, right) => printInfix(out, "&&", left, right)
     case tree.ExprKind.Or(left, right) => printInfix(out, "||", left, right)
     case tree.ExprKind.Call(callee, arguments) =>
