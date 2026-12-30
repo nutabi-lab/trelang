@@ -147,7 +147,7 @@ Strictly left to right. Reading a variable, field or element copies it at that p
 - The IR has temporaries, basic blocks and jumps, no SSA, so assembly output can come later.
 - The compiler prints C to stdout; the `tre` script runs clang.
 - Every position covers a range: a file number, and the line and byte column where it starts and where it ends, counted from 1. The end is the first character after it. An expression's position covers all of it, with its parentheses; binary operators and prefix `-` also keep their own, for panics.
-- It stops at the first error, printed as `path:line:column: error: message`, then the source line with `^` under the wrong part. If that part goes on to another line, the `^` stop at the end of the first. An empty range, such as the end of the file, has no source line. One function, `fail(pos, message) -> never`, does this.
+- It stops at the first error, printed as `path:line:column: error: message`, then the source line with `^` under the wrong part. If that part goes on to another line, the `^` stop at the end of the first, before any comment. An empty range, such as the end of the file, has no source line. One function, `fail(pos, message) -> never`, does this.
 - `--dump-ast` and `--dump-ir` print the syntax tree and the IR instead of C. `--dump-tokens` is to be added well before the port, so it can be compared stage by stage.
 - Output is deterministic.
 - The Scala code follows [portable-scala.md](portable-scala.md).

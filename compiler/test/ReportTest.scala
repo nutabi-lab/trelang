@@ -19,6 +19,28 @@ class ReportTest extends munit.FunSuite:
     // It ends in the column where it starts.
     assertEquals(report("{\n}", errors.Pos(0, 1, 1, 2, 1)), "a.tre:1:1: error: wrong\n{\n^")
 
+  // The marks of a range from column 1 of line 1 to the end of line 2, which is a }.
+  def marks(firstLine: String): String =
+    val lines = report(firstLine + "\n}", errors.Pos(0, 1, 1, 2, 2)).split("\n", -1)
+    assertEquals(lines(1), firstLine)
+    lines(2)
+
+  test("spaces and a comment after a part that goes on are not marked"):
+    assertEquals(marks("if a {"), "^^^^^^")
+    assertEquals(marks("if a {  "), "^^^^^^")
+    assertEquals(marks("if a { // why"), "^^^^^^")
+    assertEquals(marks("if a {// why // not"), "^^^^^^")
+    assertEquals(marks("if a {\t// \"why"), "^^^^^^")
+    assertEquals(marks("a / b /"), "^^^^^^^")
+
+  test("a // inside a string is not a comment"):
+    assertEquals(marks("f(\"//\") + // x"), "^^^^^^^^^")
+    assertEquals(marks("f(\"\\\"//\") +"), "^" * 11)
+    assertEquals(marks("f(\"\\\\\") + // \""), "^" * 9)
+
+  test("a part on one line is marked up to its end, whatever follows"):
+    assertEquals(report("a + b // c", at(1, 1, 6)), "a.tre:1:1: error: wrong\na + b // c\n^^^^^")
+
   test("an empty range shows no line"):
     assertEquals(report("ab\n", at(2, 1, 1)), "a.tre:2:1: error: wrong")
     assertEquals(report("ab\n", at(1, 1, 1)), "a.tre:1:1: error: wrong")
