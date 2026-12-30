@@ -101,9 +101,10 @@ def check_marked(wanted, path, line, stderr):
     source = path.read_text(encoding="utf-8").splitlines()[int(line) - 1]
     if len(lines) != 3 or lines[1] != source or not re.fullmatch(r"\s*\^+", lines[2]):
         raise Failure(f"expected line {line} and a line of ^, got:\n{stderr}")
-    marked = source[lines[2].index("^"):len(lines[2])]
-    if marked != wanted:
-        raise Failure(f"expected ^ under {wanted!r}, but they are under {marked!r}")
+    start = lines[2].index("^")
+    padding = re.sub(r"[^\t]", " ", source[:start])
+    if not source.startswith(wanted, start) or lines[2] != padding + "^" * len(wanted):
+        raise Failure(f"expected ^ under {wanted!r}, got:\n{stderr}")
 
 
 def run_test(path, compiler, work):

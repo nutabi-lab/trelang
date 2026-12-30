@@ -327,6 +327,8 @@ class CheckerTest extends munit.FunSuite:
     assertEquals(checkedBody("let one = one()\nprint_int(one)"), "{ $1 = #1(); print_int($1) }")
     assertBodyError("let one = 1\none()", 3, 1, "variable cannot be called: one")
     assertBodyError("a()", 2, 1, "variable cannot be called: a")
+    assertBodyError("(a)()", 2, 1, "variable cannot be called: a")
+    assertBodyError("(missing)()", 2, 1, "undefined name: missing")
 
   test("let _ takes any value and declares nothing"):
     val f = checkSource(inFunction("let _ = one()\nlet _: int = 2\nlet _ = ()\nlet _ = return")).functions(0)
