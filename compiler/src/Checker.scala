@@ -116,7 +116,7 @@ private class Checker(program: tree.Program, file: Int):
     val statements = ArrayBuffer[typed.TypedStmt]()
     var isNever = false
     for i <- 0 until count do
-      if checkStmt(block.statements(i), statements) == typed.neverType then isNever = true
+      if checkStmt(block.statements(i), isNever, statements) == typed.neverType then isNever = true
     val value =
       if isNever then checkUnreachedValue(block.pos, trailing)
       else checkBlockValue(block.pos, trailing, expected)
@@ -138,15 +138,20 @@ private class Checker(program: tree.Program, file: Int):
   // A value after a never statement is never reached, so it must be one that can be left unused.
   def checkUnreachedValue(blockPos: errors.Pos, value: Option[tree.Expr]): typed.TypedExpr =
     value match
-      case Some(expr) => checkUnitValue(expr, "this value is never reached")
+      case Some(expr) => checkUnusedValue(expr, true)
       case None => unitValue(blockPos)
 
   // Statements
 
   // Appends the typed statement and returns its type.
-  def checkStmt(stmt: tree.Stmt, statements: ArrayBuffer[typed.TypedStmt]): Int = stmt.kind match
+  // afterNever is whether a statement before it in the block is never.
+  def checkStmt(
+    stmt: tree.Stmt,
+    afterNever: Boolean,
+    statements: ArrayBuffer[typed.TypedStmt]
+  ): Int = stmt.kind match
     case tree.StmtKind.Expression(value) =>
-      val checked = checkUnusedValue(value)
+      val checked = checkUnusedValue(value, afterNever)
       statements.append(expressionStmt(stmt.pos, checked))
       checked.typeId
     case tree.StmtKind.Declare(mutable, name, declaredType, value) =>
@@ -157,13 +162,10 @@ private class Checker(program: tree.Program, file: Int):
       statements.append(checkAssign(stmt.pos, target, op, value))
       typed.unitType
 
-  def checkUnusedValue(expr: tree.Expr): typed.TypedExpr =
-    checkUnitValue(expr, "unused value, write let _ = to discard it")
-
-  // An expression whose value nothing takes, so it must be a unit or never.
-  def checkUnitValue(expr: tree.Expr, message: String): typed.TypedExpr =
+  // Nothing takes the value, so it must be a unit or never.
+  def checkUnusedValue(expr: tree.Expr, afterNever: Boolean): typed.TypedExpr =
     val checked = checkExpr(expr, noType)
-    if !fits(checked.typeId, typed.unitType) then errors.fail(expr.pos, message)
+    if !fits(checked.typeId, typed.unitType) then errors.fail(expr.pos, unusedValue(afterNever))
     checked
 
   def checkDiscard(
@@ -410,7 +412,7 @@ private class Checker(program: tree.Program, file: Int):
     typed.TypedExpr(pos, signature.returnType, typed.TypedExprKind.Call(index, checkedArguments))
 
   // Every built-in takes one argument.
-  // panic and exit report their panics at the name: pos also covers parentheses around the call.
+  // panic and exit report their panics at the callee: pos also covers parentheses around the call.
   def checkBuiltInCall(
     pos: errors.Pos,
     namePos: errors.Pos,
@@ -492,6 +494,10 @@ private class Checker(program: tree.Program, file: Int):
 private def missingValue(returnType: Int): String =
   if returnType == typed.neverType then "function must not end"
   else "missing return value"
+
+private def unusedValue(afterNever: Boolean): String =
+  if afterNever then "this value is never reached"
+  else "unused value, write let _ = to discard it"
 
 private def isBuiltIn(name: String): Boolean =
   name == "print_int" || name == "panic" || name == "exit"

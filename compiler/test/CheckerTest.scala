@@ -380,6 +380,7 @@ class CheckerTest extends munit.FunSuite:
       ("let x: bool = a + 1", 2, 20),
       ("a + 1; ()", 2, 6),
       ("one(1, 2); ()", 2, 10),
+      ("print_int(1, 2); ()", 2, 16),
       ("let x: int = { () }; ()", 2, 18),
       ("var y = 1; let y = 2", 2, 17),
       ("let x: bool = if a == 1 {\n1\n} else {\n2\n}", 3, 2)
@@ -424,7 +425,7 @@ class CheckerTest extends munit.FunSuite:
     assertBodyError("return; 1", 2, 9, "this value is never reached")
     assertBodyError("return\n-a", 3, 1, "this value is never reached")
     assertBodyError("let x: int = { return; 1 }", 2, 24, "this value is never reached")
-    assertBodyError("return; 1; 2", 2, 9, "let _")
+    assertBodyError("return; 1; 2", 2, 9, "this value is never reached")
 
   test("let and assignments are units, whatever their value"):
     assertError(beforeMain("fn g() -> int { let x: int = return 1 }"), 1, 4)

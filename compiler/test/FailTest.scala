@@ -6,7 +6,7 @@ class FailTest extends munit.FunSuite:
     assertEquals(e.getMessage, "unknown name x")
 
   test("join goes from the start of the first to the end of the last"):
-    assertEquals(errors.join(errors.Pos(4, 1, 2, 1, 5), errors.Pos(4, 3, 6, 3, 9)), errors.Pos(4, 1, 2, 3, 9))
+    assertEquals(errors.join(errors.Pos(4, 1, 2, 1, 5), errors.Pos(4, 3, 6, 5, 9)), errors.Pos(4, 1, 2, 5, 9))
 
   test("an empty position starts and ends at the same place"):
     assertEquals(errors.emptyPos(4, 2, 3), errors.Pos(4, 2, 3, 2, 3))

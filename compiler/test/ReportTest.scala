@@ -16,6 +16,8 @@ class ReportTest extends munit.FunSuite:
   test("a part that goes on to another line is marked to the end of its first line"):
     assertEquals(report("x = {\n  1\n}\n", errors.Pos(0, 1, 5, 3, 2)), "a.tre:1:5: error: wrong\nx = {\n    ^")
     assertEquals(report("f(1,\n2)", errors.Pos(0, 1, 1, 2, 3)), "a.tre:1:1: error: wrong\nf(1,\n^^^^")
+    // It ends in the column where it starts.
+    assertEquals(report("{\n}", errors.Pos(0, 1, 1, 2, 1)), "a.tre:1:1: error: wrong\n{\n^")
 
   test("an empty range shows no line"):
     assertEquals(report("ab\n", at(2, 1, 1)), "a.tre:2:1: error: wrong")
@@ -29,6 +31,11 @@ class ReportTest extends munit.FunSuite:
     assertEquals(report("\u00c3\u00a9 ab", at(1, 4, 6)), "a.tre:1:4: error: wrong\n\u00c3\u00a9 ab\n  ^^")
     assertEquals(report("a \u00c3\u00a9\u00c3\u00a9 b", at(1, 3, 7)),
       "a.tre:1:3: error: wrong\na \u00c3\u00a9\u00c3\u00a9 b\n  ^^")
+
+  // The first and the last continuation byte, 80 and BF: À is C3 80 and ÿ is C3 BF.
+  test("every continuation byte is left out"):
+    assertEquals(report("\u00c3\u0080\u00c3\u00bf a", at(1, 6, 7)),
+      "a.tre:1:6: error: wrong\n\u00c3\u0080\u00c3\u00bf a\n   ^")
 
   test("there is always at least one ^"):
     assertEquals(report("a \u00a9", at(1, 3, 4)), "a.tre:1:3: error: wrong\na \u00a9\n  ^")

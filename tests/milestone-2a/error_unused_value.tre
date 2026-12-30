@@ -1,4 +1,5 @@
-// expect-error: 3:5 let _
+// expect-error: 4:5 let _
+// expect-marked: 1 + 2
 fn main() -> int {
     1 + 2
     0
