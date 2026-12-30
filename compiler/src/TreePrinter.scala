@@ -34,7 +34,7 @@ def printExpr(out: StringBuilder, expr: tree.Expr): Unit =
     case tree.ExprKind.BoolLiteral(value) => out.append(if value then "true" else "false")
     case tree.ExprKind.StringLiteral(value) => printString(out, value)
     case tree.ExprKind.Unit => out.append("()")
-    case tree.ExprKind.Name(name) => out.append(name)
+    case tree.ExprKind.Name(name, _) => out.append(name)
     case tree.ExprKind.Negate(_, operand) =>
       out.append("(-")
       printOperand(out, operand)

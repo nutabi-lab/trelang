@@ -645,6 +645,13 @@ class LowerTest extends munit.FunSuite:
       assertEquals(place(program.functions(0).blocks(0).instructions(index).pos),
         (3, if expression == "-1 - 1" then 6 else 3), expression)
 
+  test("panic and exit are at their name, also with parentheses around it"):
+    for (call, index, line, column) <- List(
+      ("(panic)(\"a\")", 0, 2, 2), ("((exit))(1)", 1, 2, 3), ("(\n panic)(\"a\")", 0, 3, 2), ("((exit)(1))", 1, 2, 3)
+    ) do
+      val program = lowerSource("fn main() -> int {\n" + call + "\n}")
+      assertEquals(place(program.functions(0).blocks(0).instructions(index).pos), (line, column), call)
+
   test("every temporary has a type"):
     val function = lowerSource("fn f(a: int) -> int { return a + 1 }\nfn main() -> int { return 0 }").functions(0)
     assertEquals(function.paramCount, 1)

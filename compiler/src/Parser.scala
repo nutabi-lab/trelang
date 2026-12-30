@@ -210,7 +210,7 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
 
   def parseName(): tree.Expr =
     val token = advance()
-    tree.Expr(token.position, tree.ExprKind.Name(token.text))
+    tree.Expr(token.position, tree.ExprKind.Name(token.text, token.position))
 
   // The parentheses leave no node, but the position of the expression inside covers them.
   def parseGrouped(): tree.Expr =

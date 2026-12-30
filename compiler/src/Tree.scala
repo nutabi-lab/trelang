@@ -17,7 +17,8 @@ enum ExprKind:
   case StringLiteral(value: String)
   // The value ().
   case Unit
-  case Name(name: String)
+  // namePos is the name alone, without the parentheses that the Expr's pos covers.
+  case Name(name: String, namePos: errors.Pos)
   // opPos is the -.
   case Negate(opPos: errors.Pos, operand: Expr)
   case Not(operand: Expr)

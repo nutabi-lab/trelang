@@ -210,7 +210,7 @@ private class Checker(program: tree.Program, file: Int):
 
   // Returns the index of the var that the target names.
   def checkTarget(target: tree.Expr): Int = target.kind match
-    case tree.ExprKind.Name(name) => checkVarName(target.pos, name)
+    case tree.ExprKind.Name(name, _) => checkVarName(target.pos, name)
     case _ => errors.fail(target.pos, "cannot assign to this expression")
 
   def checkVarName(pos: errors.Pos, name: String): Int = lookup(pos, name) match
@@ -228,7 +228,7 @@ private class Checker(program: tree.Program, file: Int):
     case tree.ExprKind.StringLiteral(_) =>
       errors.fail(expr.pos, "a string is only allowed as the argument of panic")
     case tree.ExprKind.Unit => unitValue(expr.pos)
-    case tree.ExprKind.Name(name) => checkName(expr.pos, name)
+    case tree.ExprKind.Name(name, _) => checkName(expr.pos, name)
     case tree.ExprKind.Negate(opPos, operand) => checkNegate(expr.pos, opPos, operand)
     case tree.ExprKind.Not(operand) => checkNot(expr.pos, operand)
     case tree.ExprKind.Binary(op, opPos, left, right) => checkBinary(expr.pos, opPos, op, left, right)
@@ -390,15 +390,22 @@ private class Checker(program: tree.Program, file: Int):
   // Calls
 
   def checkCall(pos: errors.Pos, callee: tree.Expr, arguments: ArrayBuffer[tree.Expr]): typed.TypedExpr =
-    val name = calleeName(callee)
-    lookup(callee.pos, name) match
-      case Binding.Function(index) => checkFunctionCall(pos, name, index, arguments)
-      case Binding.BuiltIn => checkBuiltInCall(pos, callee.pos, name, arguments)
-      case Binding.Local(_) => failName(callee.pos, "variable cannot be called", name)
+    callee.kind match
+      case tree.ExprKind.Name(name, namePos) => checkNamedCall(pos, callee.pos, namePos, name, arguments)
+      case _ => errors.fail(callee.pos, "not a function")
 
-  def calleeName(callee: tree.Expr): String = callee.kind match
-    case tree.ExprKind.Name(name) => name
-    case _ => errors.fail(callee.pos, "not a function")
+  // calleePos also covers parentheses around the name, and namePos does not.
+  def checkNamedCall(
+    pos: errors.Pos,
+    calleePos: errors.Pos,
+    namePos: errors.Pos,
+    name: String,
+    arguments: ArrayBuffer[tree.Expr]
+  ): typed.TypedExpr =
+    lookup(calleePos, name) match
+      case Binding.Function(index) => checkFunctionCall(pos, name, index, arguments)
+      case Binding.BuiltIn => checkBuiltInCall(pos, namePos, name, arguments)
+      case Binding.Local(_) => failName(calleePos, "variable cannot be called", name)
 
   def checkFunctionCall(
     pos: errors.Pos,
@@ -412,7 +419,8 @@ private class Checker(program: tree.Program, file: Int):
     typed.TypedExpr(pos, signature.returnType, typed.TypedExprKind.Call(index, checkedArguments))
 
   // Every built-in takes one argument.
-  // panic and exit report their panics at the callee: pos also covers parentheses around the call.
+  // panic and exit report their panics at the name: pos also covers any parentheses around
+  // the call or the name.
   def checkBuiltInCall(
     pos: errors.Pos,
     namePos: errors.Pos,
