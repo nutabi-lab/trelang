@@ -39,6 +39,24 @@ class ParserTest extends munit.FunSuite:
 
   def place(pos: errors.Pos): (Int, Int) = (pos.line, pos.column)
 
+  // The part of the source that the position covers.
+  def covered(source: String, pos: errors.Pos): String =
+    source.substring(offset(source, pos.line, pos.column), offset(source, pos.endLine, pos.endColumn))
+
+  def offset(source: String, line: Int, column: Int): Int =
+    source.split("\n", -1).take(line - 1).map(_.length + 1).sum + column - 1
+
+  // Checks what the position of the value of `return` covers.
+  def assertCovers(expr: String, text: String)(using munit.Location): Unit =
+    assertEquals(covered(inFunction("return " + expr), returned(expr).pos), text)
+
+  // What the position of a binary operator covers, and where it is.
+  def operator(expr: String): (String, (Int, Int)) =
+    returned(expr).kind match
+      case tree.ExprKind.Binary(_, opPos, _, _) =>
+        (covered(inFunction("return " + expr), opPos), place(opPos))
+      case _ => fail("not a Binary: " + expr)
+
   def errorAt(source: String): (Int, Int) =
     place(intercept[errors.CompileError](parseSource(source)).pos)
 
@@ -454,52 +472,62 @@ class ParserTest extends munit.FunSuite:
     assertEquals(place(function.body.pos), (1, 32))
     assertEquals(place(function.body.statements(0).pos), (2, 3))
 
-  test("names and literals are at their first character"):
-    assertEquals(place(returned("abc").pos), (2, 8))
-    assertEquals(place(returned("123").pos), (2, 8))
-    assertEquals(place(returned("(1)").pos), (2, 9))
+  test("the position of a function, parameter or type covers its name"):
+    val source = "fn add(first: int) -> bool { }"
+    val function = parseSource(source).functions(0)
+    assertEquals(covered(source, function.pos), "add")
+    assertEquals(covered(source, function.parameters(0).pos), "first")
+    assertEquals(covered(source, function.parameters(0).paramType.pos), "int")
+    assertEquals(covered(source, function.body.pos), "{ }")
 
-  test("an addition is at its +"):
-    assertEquals(place(returned("1 + 2").pos), (2, 10))
-    assertEquals(place(returned("1 + 2 + 3").pos), (2, 14))
+  test("the position of an expression covers all of it"):
+    val expressions = List(
+      "abc", "123", "-1", "true", "\"a\\n\"", "()", "( )",
+      "-a", "- -a", "!a", "1 + 2", "1 + 2 + 3", "a + b * c", "a * b + c", "a <= b", "a && b", "a || b && c",
+      "f(1)", "f()", "f(1)(2)", "f(1, 2) + g( )",
+      "{ 1 }", "{ }", "if a { 1 }", "if a { 1 } else { 2 }", "if a { 1 } else if b { 2 }", "while a { }",
+      "break", "continue", "return", "return 1 + 2"
+    )
+    for expression <- expressions do assertCovers(expression, expression)
 
-  test("other operators are at their first character"):
-    assertEquals(place(returned("a << b").pos), (2, 10))
-    assertEquals(place(returned("a + b * c").pos), (2, 10))
-    assertEquals(place(returned("a * b + c").pos), (2, 14))
-    assertEquals(place(returned("-a").pos), (2, 8))
-    assertEquals(place(returned("-1").pos), (2, 8))
+  test("the position of an expression leaves out what surrounds it"):
+    assertCovers("1 + 2 // three", "1 + 2")
+    assertCovers("{ 1 } ;", "{ 1 }")
 
-  test("let and var are at the keyword, an assignment at its operator"):
-    assertEquals(place(firstStmt("  let x = 1").pos), (2, 3))
-    assertEquals(place(firstStmt("var x = 1").pos), (2, 1))
-    assertEquals(place(firstStmt("x = 1").pos), (2, 3))
-    assertEquals(place(firstStmt("x <<= 1").pos), (2, 3))
+  test("parentheses belong to the expression inside them"):
+    for expression <- List("(1)", "((a))", "(1 + 2) * 3", "1 * (2 + 3)", "(f)(1)", "-(1)", "(-1)") do
+      assertCovers(expression, expression)
+
+  test("the position of an expression may span lines"):
+    for expression <- List("1 +\n 2", "f(\n1\n)", "{\n1\n}", "(a\n)") do assertCovers(expression, expression)
+
+  test("the sides of an operator have positions of their own"):
+    val source = inFunction("return (a + 1) * f(b)")
+    returned("(a + 1) * f(b)").kind match
+      case tree.ExprKind.Binary(_, _, left, right) =>
+        assertEquals(covered(source, left.pos), "(a + 1)")
+        assertEquals(covered(source, right.pos), "f(b)")
+      case _ => fail("expected a Binary")
+
+  test("a binary operator keeps the position of its symbol"):
+    assertEquals(operator("1 + 2"), ("+", (2, 10)))
+    assertEquals(operator("1 + 2 + 3"), ("+", (2, 14)))
+    assertEquals(operator("a << b"), ("<<", (2, 10)))
+    assertEquals(operator("a * b - c"), ("-", (2, 14)))
+    assertEquals(operator("a <= b"), ("<=", (2, 10)))
+
+  test("let and var are at the name, an assignment at its operator"):
+    for (body, text, column) <- List(
+      ("  let abc = 1", "abc", 7), ("var x: int = 1", "x", 5), ("let _ = 1", "_", 5),
+      ("x = 1", "=", 3), ("x <<= 1", "<<=", 3)
+    ) do
+      val pos = firstStmt(body).pos
+      assertEquals(covered(inFunction(body), pos), text)
+      assertEquals(place(pos), (2, column))
 
   test("an expression statement is where its expression is"):
-    assertEquals(place(firstStmt("a + b").pos), (2, 3))
-    assertEquals(place(firstStmt("return 1").pos), (2, 1))
-
-  test("return, blocks and () are at their first character"):
-    assertEquals(place(returned("return 1").pos), (2, 8))
-    assertEquals(place(returned("{ 1 }").pos), (2, 8))
-    assertEquals(place(returned("()").pos), (2, 8))
-
-  test("comparisons, && and || are at their operator, ! and if at the start"):
-    assertEquals(place(returned("a <= b").pos), (2, 10))
-    assertEquals(place(returned("a && b").pos), (2, 10))
-    assertEquals(place(returned("a || b && c").pos), (2, 10))
-    assertEquals(place(returned("!a").pos), (2, 8))
-    assertEquals(place(returned("true").pos), (2, 8))
-    assertEquals(place(returned("if a { 1 } else { 2 }").pos), (2, 8))
-    assertEquals(place(returned("while a { }").pos), (2, 8))
-    assertEquals(place(returned("break").pos), (2, 8))
-    assertEquals(place(returned("continue").pos), (2, 8))
-    assertEquals(place(returned("\"a\"").pos), (2, 8))
-
-  test("a call is at its callee"):
-    assertEquals(place(returned("f(1)").pos), (2, 8))
-    assertEquals(place(returned("(f)(1)").pos), (2, 9))
+    assertEquals(covered(inFunction("a + b"), firstStmt("a + b").pos), "a + b")
+    assertEquals(covered(inFunction("return 1"), firstStmt("return 1").pos), "return 1")
 
   // Errors are at the first token that does not fit.
 

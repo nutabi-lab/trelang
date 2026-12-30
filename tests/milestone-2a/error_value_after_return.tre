@@ -1,4 +1,5 @@
-// expect-error: 4:9 let _
+// expect-error: 5:9 never reached
+// expect-marked: -b
 fn difference(a: int, b: int) -> int {
     return a
         -b

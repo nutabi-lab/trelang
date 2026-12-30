@@ -25,6 +25,7 @@ enum TokenKind:
   case Int
   case String
 
+// position covers the token, a String with its quotes. It is empty for Eof.
 // text is as in the source, except for a String: there it is the value, without quotes and escapes.
 case class Token(
   kind: TokenKind,
@@ -89,7 +90,7 @@ private class Lexer(source: String, file: Int):
     idx += 1
     val value = StringBuilder()
     while !take('"') do
-      if atLineEnd() then failNotClosed(pos)
+      if atLineEnd() then failNotClosed(spanFrom(pos))
       value.append(readStringChar(pos))
     appendToken(TokenKind.String, value.toString, pos)
 
@@ -98,17 +99,18 @@ private class Lexer(source: String, file: Int):
     val c = current()
     if c == '\\' then readEscape(quote)
     else
-      if isControl(c) then errors.fail(position(), "control character in a string")
+      val start = position()
       idx += 1
+      if isControl(c) then errors.fail(spanFrom(start), "control character in a string")
       c
 
   def readEscape(quote: errors.Pos): Char =
     val backslash = position()
     idx += 1
-    if atLineEnd() then failNotClosed(quote)
-    val value = escaped(current(), backslash)
+    if atLineEnd() then failNotClosed(spanFrom(quote))
+    val c = current()
     idx += 1
-    value
+    escaped(c, spanFrom(backslash))
 
   def readSymbol(): Unit =
     val start = idx
@@ -145,7 +147,7 @@ private class Lexer(source: String, file: Int):
       case ',' => TokenKind.Comma
       case ':' => TokenKind.Colon
       case ';' => TokenKind.Semicolon
-      case _ => errors.fail(pos, unexpected(c))
+      case _ => errors.fail(spanFrom(pos), unexpected(c))
     addToken(kind, start, pos)
 
   // Picks the kind of an operator that may have an = directly after it, and takes the =.
@@ -164,7 +166,7 @@ private class Lexer(source: String, file: Int):
     appendToken(kind, source.substring(start, idx), pos)
 
   def appendToken(kind: TokenKind, text: String, pos: errors.Pos): Unit =
-    tokens.append(Token(kind, pos, text, newlineSeen))
+    tokens.append(Token(kind, spanFrom(pos), text, newlineSeen))
     newlineSeen = false
 
   def atEnd(): Boolean = idx >= sourceLength
@@ -172,7 +174,10 @@ private class Lexer(source: String, file: Int):
   def atLineEnd(): Boolean = atEnd() || current() == '\n' || (current() == '\r' && peek() == '\n')
   def current(): Char = source.charAt(idx)
   def peek(): Char = if idx + 1 < sourceLength then source.charAt(idx + 1) else '\u0000'
-  def position(): errors.Pos = errors.Pos(file, line, idx - lineStart + 1)
+  // The empty position of the next character.
+  def position(): errors.Pos = errors.emptyPos(file, line, idx - lineStart + 1)
+  // From start up to the next character.
+  def spanFrom(start: errors.Pos): errors.Pos = errors.join(start, position())
 
 private def wordKind(word: String): TokenKind = word match
   case "fn" => TokenKind.Fn
@@ -189,17 +194,17 @@ private def wordKind(word: String): TokenKind = word match
   case "_" => TokenKind.Underscore
   case _ => TokenKind.Name
 
-private def escaped(c: Char, backslash: errors.Pos): Char = c match
+private def escaped(c: Char, escape: errors.Pos): Char = c match
   case 'n' => '\n'
   case 't' => '\t'
   case 'r' => '\r'
   case '\\' => '\\'
   case '"' => '"'
   case '\'' => '\''
-  case _ => errors.fail(backslash, "unknown escape")
+  case _ => errors.fail(escape, "unknown escape")
 
-private def failNotClosed(quote: errors.Pos): Nothing =
-  errors.fail(quote, "string is not closed")
+private def failNotClosed(string: errors.Pos): Nothing =
+  errors.fail(string, "string is not closed")
 
 private def isControl(c: Char): Boolean = c < ' ' || c == '\u007f'
 private def isWhitespace(c: Char): Boolean = c == ' ' || c == '\r' || c == '\t'

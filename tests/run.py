@@ -13,6 +13,7 @@ Each test is a .tre file that says what should happen in comments:
     // expect-stdout: hello       one line of output, repeat for more
     // expect-panic: 3:14 text    exits with 101 and reports this place
     // expect-error: 3:14 text    does not compile, reports this place
+    // expect-marked: a + b       what the ^ under an expect-error mark
 
 The column and the text are optional. The text must appear in the message.
 """
@@ -39,7 +40,7 @@ class Failure(Exception):
 
 
 def parse_expectations(path):
-    expect = {"exit": 0, "stdout": "", "panic": None, "error": None}
+    expect = {"exit": 0, "stdout": "", "panic": None, "error": None, "marked": None}
     seen = set()
     for line in path.read_text(encoding="utf-8").splitlines():
         found = DIRECTIVE.search(line)
@@ -55,6 +56,8 @@ def parse_expectations(path):
             expect["stdout"] += value + "\n"
         elif kind == "exit":
             expect["exit"] = int(value)
+        elif kind == "marked":
+            expect["marked"] = value
         else:
             place = PLACE.match(value.strip())
             if not place:
@@ -62,7 +65,9 @@ def parse_expectations(path):
             expect[kind] = place.groups()
     if not seen:
         raise Failure("the test has no expect- comment")
-    if "error" in seen and len(seen) > 1:
+    if "marked" in seen and "error" not in seen:
+        raise Failure("expect-marked needs an expect-error")
+    if "error" in seen and len(seen - {"marked"}) > 1:
         raise Failure("expect-error cannot be combined with the others")
     if "panic" in seen and "exit" in seen:
         raise Failure("expect-panic already means exit code 101")
@@ -91,6 +96,17 @@ def check_place(kind, place, path, stderr):
     raise Failure(f"expected {kind} at {wanted}, got:\n{stderr}")
 
 
+def check_marked(wanted, path, line, stderr):
+    lines = stderr.splitlines()
+    source = path.read_text(encoding="utf-8").splitlines()[int(line) - 1]
+    if len(lines) != 3 or lines[1] != source or not re.fullmatch(r"\s*\^+", lines[2]):
+        raise Failure(f"expected line {line} and a line of ^, got:\n{stderr}")
+    start = lines[2].index("^")
+    padding = re.sub(r"[^\t]", " ", source[:start])
+    if not source.startswith(wanted, start) or lines[2] != padding + "^" * len(wanted):
+        raise Failure(f"expected ^ under {wanted!r}, got:\n{stderr}")
+
+
 def run_test(path, compiler, work):
     expect = parse_expectations(path)
 
@@ -103,6 +119,8 @@ def run_test(path, compiler, work):
                 f"{compiled.returncode}\n{stderr}"
             )
         check_place("error", expect["error"], path, stderr)
+        if expect["marked"] is not None:
+            check_marked(expect["marked"], path, expect["error"][0], stderr)
         return
     if compiled.returncode != 0:
         raise Failure(f"did not compile:\n{stderr}")

@@ -22,7 +22,8 @@ enum TypedExprKind:
   // An index into TypedFunction.locals.
   case Local(index: Int)
   case Not(operand: TypedExpr)
-  case Binary(op: ops.BinaryOp, left: TypedExpr, right: TypedExpr)
+  // opPos is the operator, where a panic is reported.
+  case Binary(op: ops.BinaryOp, opPos: errors.Pos, left: TypedExpr, right: TypedExpr)
   case And(left: TypedExpr, right: TypedExpr)
   case Or(left: TypedExpr, right: TypedExpr)
   // function is an index into TypedProgram.functions.
@@ -69,4 +70,4 @@ def typeName(typeId: Int): String =
   else if typeId == unitType then "unit"
   else if typeId == neverType then "never"
   else if typeId == boolType then "bool"
-  else errors.fail(errors.Pos(0, 1, 1), "internal error: type without a name")
+  else errors.fail(errors.emptyPos(0, 1, 1), "internal error: type without a name")

@@ -445,14 +445,14 @@ class LowerTest extends munit.FunSuite:
       return t5
     """)
 
-  test("copies out of branches are at the if, those of && and || at the operator"):
+  test("copies out of branches are at the if, those of && and || at the start"):
     val program = lowerSource("fn main() -> int {\nlet x = true && false\nif x { 1 } else { 2 }\n}")
     val blocks = program.functions(0).blocks
     def places(block: Int): List[(Int, Int)] = blocks(block).instructions.map(i => place(i.pos)).toList
     // true and the copy of it; false and the copy of it; x; then each branch.
-    assertEquals(places(0), List((2, 9), (2, 14)))
-    assertEquals(places(1), List((2, 17), (2, 14)))
-    assertEquals(places(2), List((2, 1)))
+    assertEquals(places(0), List((2, 9), (2, 9)))
+    assertEquals(places(1), List((2, 17), (2, 9)))
+    assertEquals(places(2), List((2, 5)))
     assertEquals(places(3), List((3, 8), (3, 1)))
     assertEquals(places(4), List((3, 19), (3, 1)))
 
@@ -620,7 +620,7 @@ class LowerTest extends munit.FunSuite:
     val instructions = program.functions(0).blocks(0).instructions
     // The 1 and its copy; the read, the 2, the sum and its copy; the last read.
     assertEquals(instructions.map(i => place(i.pos)).toList,
-      List((2, 9), (2, 1), (3, 3), (3, 6), (3, 3), (3, 3), (4, 1)))
+      List((2, 9), (2, 5), (3, 3), (3, 6), (3, 3), (3, 3), (4, 1)))
 
   test("print_int is at its call"):
     val program = lowerSource("fn main() -> int {\n  print_int(1)\n0\n}")
@@ -632,6 +632,25 @@ class LowerTest extends munit.FunSuite:
     val instructions = program.functions(0).blocks(0).instructions
     // The literal, the call at its callee, then the addition at its +.
     assertEquals(instructions.map(i => place(i.pos)).toList, List((2, 8), (3, 3), (2, 10)))
+
+  test("a panic of an operator is at its symbol, not at the start of the expression"):
+    val program = lowerSource("fn main() -> int {\n1 + 2 + 3\n}")
+    val positions = program.functions(0).blocks(0).instructions.map(_.pos)
+    assertEquals(positions(2), errors.Pos(0, 2, 3, 2, 4))
+    assertEquals(positions(4), errors.Pos(0, 2, 7, 2, 8))
+
+  test("a panic of something in parentheses is not at the parentheses"):
+    for (expression, index) <- List(("panic(\"a\")", 0), ("exit(1)", 1), ("-1 - 1", 2), ("-main()", 2)) do
+      val program = lowerSource("fn main() -> int {\n(\n  " + expression + ")\n}")
+      assertEquals(place(program.functions(0).blocks(0).instructions(index).pos),
+        (3, if expression == "-1 - 1" then 6 else 3), expression)
+
+  test("panic and exit are at their name, also with parentheses around it"):
+    for (call, index, line, column) <- List(
+      ("(panic)(\"a\")", 0, 2, 2), ("((exit))(1)", 1, 2, 3), ("(\n panic)(\"a\")", 0, 3, 2), ("((exit)(1))", 1, 2, 3)
+    ) do
+      val program = lowerSource("fn main() -> int {\n" + call + "\n}")
+      assertEquals(place(program.functions(0).blocks(0).instructions(index).pos), (line, column), call)
 
   test("every temporary has a type"):
     val function = lowerSource("fn f(a: int) -> int { return a + 1 }\nfn main() -> int { return 0 }").functions(0)

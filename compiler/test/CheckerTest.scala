@@ -30,7 +30,7 @@ class CheckerTest extends munit.FunSuite:
     case typed.TypedExprKind.BoolLiteral(value) => value.toString
     case typed.TypedExprKind.Unit => "()"
     case typed.TypedExprKind.Local(index) => "$" + index
-    case typed.TypedExprKind.Binary(op, left, right) =>
+    case typed.TypedExprKind.Binary(op, _, left, right) =>
       "(" + shown(left) + " " + ops.symbol(op) + " " + shown(right) + ")"
     case typed.TypedExprKind.Not(operand) => "(!" + shown(operand) + ")"
     case typed.TypedExprKind.And(left, right) => "(" + shown(left) + " && " + shown(right) + ")"
@@ -97,7 +97,7 @@ class CheckerTest extends munit.FunSuite:
     val sum = mainValue("one() + 2", one)
     assertEquals(sum.typeId, typed.intType)
     sum.kind match
-      case typed.TypedExprKind.Binary(_, left, right) =>
+      case typed.TypedExprKind.Binary(_, _, left, right) =>
         assertEquals(left.typeId, typed.intType)
         assertEquals(right.typeId, typed.intType)
       case _ => fail("expected a Binary")
@@ -107,9 +107,10 @@ class CheckerTest extends munit.FunSuite:
     assertEquals(place(main.body.pos), (1, 18))
     assertEquals(place(lastValue(main).pos), (2, 1))
     val sum = returned(main)
-    assertEquals(place(sum.pos), (2, 14))
+    assertEquals(place(sum.pos), (2, 8))
     sum.kind match
-      case typed.TypedExprKind.Binary(_, left, right) =>
+      case typed.TypedExprKind.Binary(_, opPos, left, right) =>
+        assertEquals(place(opPos), (2, 14))
         assertEquals(place(left.pos), (2, 8))
         assertEquals(place(right.pos), (2, 16))
       case _ => fail("expected a Binary")
@@ -123,7 +124,7 @@ class CheckerTest extends munit.FunSuite:
       val value = mainValue("1 " + op + " 2")
       assertEquals(shown(value), "(1 " + op + " 2)")
       assertEquals(value.typeId, typed.intType)
-      assertEquals(place(value.pos), (2, 10))
+      assertEquals(place(value.pos), (2, 8))
 
   test("- before an expression subtracts it from 0"):
     assertEquals(shown(mainValue("-one()", one)), "(0 - #1())")
@@ -135,7 +136,8 @@ class CheckerTest extends munit.FunSuite:
     assertEquals(value.typeId, typed.intType)
     assertEquals(place(value.pos), (2, 8))
     value.kind match
-      case typed.TypedExprKind.Binary(_, left, right) =>
+      case typed.TypedExprKind.Binary(_, opPos, left, right) =>
+        assertEquals(opPos, errors.Pos(0, 2, 8, 2, 9))
         assertEquals(left.typeId, typed.intType)
         assertEquals(place(left.pos), (2, 8))
         assertEquals(place(right.pos), (2, 9))
@@ -180,7 +182,7 @@ class CheckerTest extends munit.FunSuite:
     assertError(withMain("-99999999999999999999999999", ""), 2, 8)
 
   test("the smallest int is only a literal directly after its -"):
-    assertError(withMain("-(9223372036854775808)", ""), 2, 10)
+    assertError(withMain("-(9223372036854775808)", ""), 2, 9)
     assertError(withMain("0 - 9223372036854775808", ""), 2, 12)
 
   // Declarations
@@ -198,7 +200,7 @@ class CheckerTest extends munit.FunSuite:
 
   test("a program needs a main"):
     val e = intercept[errors.CompileError](checker.check(parser.parse(lexer.lex("\n" + one, 3)), 3))
-    assertEquals(e.pos, errors.Pos(3, 1, 1))
+    assertEquals(e.pos, errors.Pos(3, 1, 1, 1, 1))
     assert(e.getMessage.contains("main"))
     assertError("", 1, 1, "main")
 
@@ -243,7 +245,7 @@ class CheckerTest extends munit.FunSuite:
   test("only functions can be called"):
     assertError(withMain("1(2)", ""), 2, 8)
     assertError(withMain("one()()", one), 2, 8)
-    assertError(withMain("(1 + 2)(3)", ""), 2, 11)
+    assertError(withMain("(1 + 2)(3)", ""), 2, 8)
 
   test("a call needs the right number of arguments"):
     assertError(withMain("add()", add), 2, 8, "add")
@@ -288,7 +290,7 @@ class CheckerTest extends munit.FunSuite:
 
   test("the value of a variable has its declared type"):
     assertBodyError("let x: int = ()", 2, 14, "mismatched type: expected int, got unit")
-    assertBodyError("var x: unit = 1 + 2", 2, 17, "mismatched type: expected unit, got int")
+    assertBodyError("var x: unit = 1 + 2", 2, 15, "mismatched type: expected unit, got int")
     assertBodyError("let x: number = 1", 2, 8, "number")
 
   test("a variable without a type needs a value"):
@@ -315,16 +317,18 @@ class CheckerTest extends munit.FunSuite:
     assertEquals(checkedBody("{ let x = 1 }\n{ let x = 2 }"), "{ { $1 = 1; () }; { $2 = 2; () } }")
 
   test("two variables with the same name in one scope"):
-    assertBodyError("let x = 1\nvar x = 2", 3, 1, "x")
-    assertBodyError("{ let x = 1; let x = 2 }", 2, 14, "x")
-    assertBodyError("let x = 1; let x = missing", 2, 12, "duplicate variable: x")
+    assertBodyError("let x = 1\nvar x = 2", 3, 5, "x")
+    assertBodyError("{ let x = 1; let x = 2 }", 2, 18, "x")
+    assertBodyError("let x = 1; let x = missing", 2, 16, "duplicate variable: x")
     // Parameters are in the scope of the body.
-    assertBodyError("let a = 2", 2, 1, "a")
+    assertBodyError("let a = 2", 2, 5, "a")
 
   test("a variable hides a function with the same name"):
     assertEquals(checkedBody("let one = one()\nprint_int(one)"), "{ $1 = #1(); print_int($1) }")
     assertBodyError("let one = 1\none()", 3, 1, "variable cannot be called: one")
     assertBodyError("a()", 2, 1, "variable cannot be called: a")
+    assertBodyError("(a)()", 2, 1, "variable cannot be called: a")
+    assertBodyError("(missing)()", 2, 1, "undefined name: missing")
 
   test("let _ takes any value and declares nothing"):
     val f = checkSource(inFunction("let _ = one()\nlet _: int = 2\nlet _ = ()\nlet _ = return")).functions(0)
@@ -368,10 +372,23 @@ class CheckerTest extends munit.FunSuite:
     val f = checkSource(inFunction("var x = 1\nx += 2\nlet _ = 3")).functions(0)
     f.body.kind match
       case typed.TypedExprKind.Block(statements, _) =>
-        assertEquals(statements.map(s => place(s.pos)).toList, List((2, 1), (3, 3), (4, 1)))
+        assertEquals(statements.map(s => place(s.pos)).toList, List((2, 5), (3, 3), (4, 5)))
       case _ => fail("the body is not a Block")
 
   // Blocks
+
+  test("an error covers the whole wrong part"):
+    for (body, line, end) <- List(
+      ("let x: bool = a + 1", 2, 20),
+      ("a + 1; ()", 2, 6),
+      ("one(1, 2); ()", 2, 10),
+      ("print_int(1, 2); ()", 2, 16),
+      ("let x: int = { () }; ()", 2, 18),
+      ("var y = 1; let y = 2", 2, 17),
+      ("let x: bool = if a == 1 {\n1\n} else {\n2\n}", 3, 2)
+    ) do
+      val pos = intercept[errors.CompileError](checkSource(inFunction(body))).pos
+      assertEquals((pos.endLine, pos.endColumn), (line, end), body)
 
   test("the last expression is the value of a block"):
     val value = mainValue("{ let x = 1; x + 1 }")
@@ -391,7 +408,7 @@ class CheckerTest extends munit.FunSuite:
 
   test("only units may stand alone"):
     assertBodyError("one()\nprint_int(1)", 2, 1, "let _")
-    assertBodyError("1 + 2; ()", 2, 3, "let _")
+    assertBodyError("1 + 2; ()", 2, 1, "let _")
     assertBodyError("{ 1 }; ()", 2, 1, "let _")
     assertEquals(checkedBody("(); { }; f(1); ()"), "{ (); { () }; #0(1); () }")
 
@@ -407,10 +424,10 @@ class CheckerTest extends munit.FunSuite:
   test("a last expression after a never statement is an unused value"):
     assertEquals(shown(mainValue("{ return 1; () }")), "{ return 1; () }")
     assertEquals(shown(mainValue("{ return 1; return 2 }")), "{ return 1; return 2 }")
-    assertBodyError("return; 1", 2, 9, "let _")
-    assertBodyError("return\n-a", 3, 1, "let _")
-    assertBodyError("let x: int = { return; 1 }", 2, 24, "let _")
-    assertBodyError("return; 1; 2", 2, 9, "let _")
+    assertBodyError("return; 1", 2, 9, "this value is never reached")
+    assertBodyError("return\n-a", 3, 1, "this value is never reached")
+    assertBodyError("let x: int = { return; 1 }", 2, 24, "this value is never reached")
+    assertBodyError("return; 1; 2", 2, 9, "this value is never reached")
 
   test("let and assignments are units, whatever their value"):
     assertError(beforeMain("fn g() -> int { let x: int = return 1 }"), 1, 4)
@@ -450,7 +467,7 @@ class CheckerTest extends munit.FunSuite:
     assertBodyError("let x: bool = 1", 2, 15, "expected bool, got int")
     assertBodyError("let x = true + 1", 2, 9, "expected int, got bool")
     assertBodyError("var x = true; x += 1", 2, 15, "expected int, got bool")
-    assertBodyError("print_int(a == 1)", 2, 13, "expected int, got bool")
+    assertBodyError("print_int(a == 1)", 2, 11, "expected int, got bool")
     assertBodyError("let x = -true", 2, 10, "expected int, got bool")
     assertError(beforeMain("fn g() -> bool { return 1 }"), 1, 25, "expected bool, got int")
 
@@ -459,7 +476,7 @@ class CheckerTest extends munit.FunSuite:
       val value = variableValue("a " + op + " 2")
       assertEquals(shown(value), "($0 " + op + " 2)")
       assertEquals(value.typeId, typed.boolType)
-      assertEquals(place(value.pos), (2, 11))
+      assertEquals(place(value.pos), (2, 9))
 
   test("== and != also take two bools"):
     assertEquals(shown(variableValue("true == (a < 1)")), "(true == ($0 < 1))")
@@ -469,15 +486,15 @@ class CheckerTest extends munit.FunSuite:
     assertBodyError("let x = 1 == true", 2, 14, "expected int, got bool")
 
   test("== does not take units"):
-    assertBodyError("let x = () == ()", 2, 12, "unit")
-    assertBodyError("let x = { } != ()", 2, 13, "unit")
+    assertBodyError("let x = () == ()", 2, 9, "unit")
+    assertBodyError("let x = { } != ()", 2, 9, "unit")
 
   test("== takes its type from the first side that is not never"):
     assertEquals(variableValue("(return) == true").typeId, typed.boolType)
     assertEquals(variableValue("(return) == 1").typeId, typed.boolType)
     assertEquals(variableValue("1 == return").typeId, typed.boolType)
     assertEquals(variableValue("(return) == return").typeId, typed.boolType)
-    assertBodyError("let x = (return) == ()", 2, 18, "unit")
+    assertBodyError("let x = (return) == ()", 2, 9, "unit")
 
   test("< and the like only take ints"):
     for op <- List("<", "<=", ">", ">=") do
@@ -498,8 +515,8 @@ class CheckerTest extends munit.FunSuite:
   test("&& and || are bools even if their right side is never"):
     assertEquals(variableValue("true && return").typeId, typed.boolType)
     assertEquals(checkedBody("let _ = a == 1 || return"), "{ (($0 == 1) || return ()); () }")
-    assertBodyError("a == 1 && return; ()", 2, 8, "let _")
-    assertError(beforeMain("fn g(c: bool) -> int { c && return 1 }"), 1, 26, "expected int, got bool")
+    assertBodyError("a == 1 && return; ()", 2, 1, "let _")
+    assertError(beforeMain("fn g(c: bool) -> int { c && return 1 }"), 1, 24, "expected int, got bool")
 
   // if
 
@@ -609,7 +626,7 @@ class CheckerTest extends munit.FunSuite:
 
   test("a break in a condition belongs to the loop outside"):
     assertError(beforeMain("fn g() -> int { while true { while break { } } }"), 1, 17, "expected int, got unit")
-    assertBodyError("while (break) { }", 2, 8, "break")
+    assertBodyError("while (break) { }", 2, 7, "break")
 
   test("break and continue are never"):
     assertEquals(checkedBody("while a == 1 { let x: int = break; continue; () }"),

@@ -73,7 +73,7 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
       skipSemicolons()
     expect(lexer.TokenKind.RightBrace, "expected a statement or }")
     newlineEnds = saved
-    tree.Block(brace.position, statements)
+    tree.Block(spanFrom(brace.position), statements)
 
   def parseStmt(): tree.Stmt = current().kind match
     case lexer.TokenKind.Let | lexer.TokenKind.Var => parseDeclare()
@@ -98,7 +98,7 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
         expect(lexer.TokenKind.Equal, "expected : or =")
         None
     val kind = tree.StmtKind.Declare(mutable, varName.text, varType, parseExpr(0))
-    tree.Stmt(keyword.position, kind)
+    tree.Stmt(varName.position, kind)
 
   def parseExprStmt(): tree.Stmt =
     val expr = parseExpr(0)
@@ -127,12 +127,12 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
   def parseInfix(left: tree.Expr): tree.Expr =
     val op = advance()
     val right = parseExpr(power(op.kind))
-    tree.Expr(op.position, infixKind(op.kind, left, right))
+    tree.Expr(spanFrom(left.pos), infixKind(op, left, right))
 
-  def infixKind(kind: lexer.TokenKind, left: tree.Expr, right: tree.Expr): tree.ExprKind = kind match
+  def infixKind(op: lexer.Token, left: tree.Expr, right: tree.Expr): tree.ExprKind = op.kind match
     case lexer.TokenKind.AmpersandAmpersand => tree.ExprKind.And(left, right)
     case lexer.TokenKind.PipePipe => tree.ExprKind.Or(left, right)
-    case _ => tree.ExprKind.Binary(parseBinaryOp(kind), left, right)
+    case _ => tree.ExprKind.Binary(parseBinaryOp(op.kind), op.position, left, right)
 
   def parsePrefix(): tree.Expr =
     current().kind match
@@ -148,17 +148,18 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
     val minus = advance()
     val kind =
       if at(lexer.TokenKind.Int) then tree.ExprKind.IntLiteral(minus.text + advance().text)
-      else tree.ExprKind.Negate(parsePrefix())
-    tree.Expr(minus.position, kind)
+      else tree.ExprKind.Negate(minus.position, parsePrefix())
+    tree.Expr(spanFrom(minus.position), kind)
 
   def parseNot(): tree.Expr =
     val bang = advance()
-    tree.Expr(bang.position, tree.ExprKind.Not(parsePrefix()))
+    val kind = tree.ExprKind.Not(parsePrefix())
+    tree.Expr(spanFrom(bang.position), kind)
 
   def parseReturn(): tree.Expr =
     val keyword = advance()
     val value = if returnEnds() then None else Some(parseExpr(0))
-    tree.Expr(keyword.position, tree.ExprKind.Return(value))
+    tree.Expr(spanFrom(keyword.position), tree.ExprKind.Return(value))
 
   // An expression that is only its keyword.
   def parseKeyword(kind: tree.ExprKind): tree.Expr =
@@ -167,7 +168,8 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
   def parsePostfix(): tree.Expr =
     var expr = parsePrimary()
     while at(lexer.TokenKind.LeftParen) && !newlineStops() do
-      expr = tree.Expr(expr.pos, tree.ExprKind.Call(expr, parseArguments()))
+      val arguments = parseArguments()
+      expr = tree.Expr(spanFrom(expr.pos), tree.ExprKind.Call(expr, arguments))
     expr
 
   def parseArguments(): ArrayBuffer[tree.Expr] =
@@ -208,8 +210,9 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
 
   def parseName(): tree.Expr =
     val token = advance()
-    tree.Expr(token.position, tree.ExprKind.Name(token.text))
+    tree.Expr(token.position, tree.ExprKind.Name(token.text, token.position))
 
+  // The parentheses leave no node, but the position of the expression inside covers them.
   def parseGrouped(): tree.Expr =
     val pos = current().position
     val saved = openParen()
@@ -217,7 +220,7 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
       if at(lexer.TokenKind.RightParen) then tree.Expr(pos, tree.ExprKind.Unit)
       else parseExpr(0)
     closeParen(saved, "expected )")
-    inner
+    tree.Expr(spanFrom(pos), inner.kind)
 
   def parseNestedBlock(): tree.Expr =
     val block = parseBlock()
@@ -228,7 +231,7 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
     val condition = parseExpr(0)
     val body = parseAttachedBlock("{ must be on the same line as if")
     val kind = tree.ExprKind.If(condition, body, parseElse())
-    tree.Expr(keyword.position, kind)
+    tree.Expr(spanFrom(keyword.position), kind)
 
   // The else may start the line after the }.
   def parseElse(): Option[tree.Expr] =
@@ -248,7 +251,7 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
     val keyword = advance()
     val condition = parseExpr(0)
     val body = parseAttachedBlock("{ must be on the same line as while")
-    tree.Expr(keyword.position, tree.ExprKind.While(condition, body))
+    tree.Expr(spanFrom(keyword.position), tree.ExprKind.While(condition, body))
 
   def parseBinaryOp(kind: lexer.TokenKind): ops.BinaryOp = kind match
     case lexer.TokenKind.Plus => ops.BinaryOp.Add
@@ -316,6 +319,9 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
     val token = current()
     idx += 1
     token
+
+  // From start to the end of the last token taken.
+  def spanFrom(start: errors.Pos): errors.Pos = errors.join(start, tokens(idx - 1).position)
 
   def current(): lexer.Token = tokens(idx)
   def at(kind: lexer.TokenKind): Boolean = current().kind == kind

@@ -22,10 +22,7 @@ import java.nio.file.{Files, Path}
     // Flushes too. System.out reports a failed write in no other way.
     if System.out.checkError() then stop("error: cannot write the output", 2)
   catch
-    case e: errors.CompileError => stop(formatError(shownPath, e), 1)
-
-def formatError(path: String, e: errors.CompileError): String =
-  path + ":" + e.pos.line + ":" + e.pos.column + ": error: " + e.getMessage
+    case e: errors.CompileError => stop(reporter.formatError(shownPath, source, e), 1)
 
 private def usage(): Nothing = stop("usage: trec [--dump-ast | --dump-ir] FILE.tre", 2)
 
