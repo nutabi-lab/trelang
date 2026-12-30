@@ -42,8 +42,8 @@ Bit operators bind tighter than comparisons, unlike in C. `+=` and its relatives
 
 ## 2. Newlines and blocks
 
-1. Directly inside `(` or `[`, newlines mean nothing. A `{` makes them count again, until its `}`.
-2. Elsewhere, a newline ends a complete expression, unless the next line starts with `.`. An expression is not complete after an operator. `return` is complete on its own, so its value starts on the same line.
+1. Directly inside `(` or `[`, a newline does not end an expression. A `{` makes newlines count again, until its `}`.
+2. Elsewhere, a newline ends a complete expression, unless the next line starts with `.`. An expression is not complete after an operator, `=`, `=>` or `,`. `return` is complete on its own, so its value starts on the same line.
 3. Between statements, a newline and `;` mean the same. Extra ones are allowed. `else` may start the line after `}`, and the `if` of an `else if` the line after `else`.
 4. Struct fields, variants and match arms are separated by a comma or a newline. Parameters and arguments are separated by commas, with none after the last.
 5. An opening `{` is on the line of its `fn`, `if`, `else`, `while`, `for` or `match`.
