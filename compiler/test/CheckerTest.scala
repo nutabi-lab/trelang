@@ -404,9 +404,12 @@ class CheckerTest extends munit.FunSuite:
     assertEquals(mainValue("{ return 1; let x = 2 }").typeId, typed.neverType)
     assertEquals(mainValue("{ { return 1 }; () }").typeId, typed.neverType)
 
-  test("after a never statement the last expression may have any type"):
+  test("a last expression after a never statement is an unused value"):
     assertEquals(shown(mainValue("{ return 1; () }")), "{ return 1; () }")
-    assertEquals(checkedBody("return; 1"), "{ return (); 1 }")
+    assertEquals(shown(mainValue("{ return 1; return 2 }")), "{ return 1; return 2 }")
+    assertBodyError("return; 1", 2, 9, "let _")
+    assertBodyError("return\n-a", 3, 1, "let _")
+    assertBodyError("let x: int = { return; 1 }", 2, 24, "let _")
     assertBodyError("return; 1; 2", 2, 9, "let _")
 
   test("let and assignments are units, whatever their value"):
@@ -554,8 +557,8 @@ class CheckerTest extends munit.FunSuite:
   test("an if is never only if both branches are"):
     val both = "fn g(c: bool) -> int { if c { return 1 } else { return 2 } }"
     assertEquals(checkSource(beforeMain(both)).functions(0).body.typeId, typed.neverType)
-    assertEquals(checkedBody("if true { return } else { return }; 1"),
-      "{ if true { return () } else { return () }; 1 }")
+    assertEquals(checkedBody("if true { return } else { return }; ()"),
+      "{ if true { return () } else { return () }; () }")
     assertBodyError("let x = if true { return } else { return }", 2, 9)
     assertBodyError("if true { return }; 1", 2, 21, "expected unit, got int")
 
@@ -582,7 +585,7 @@ class CheckerTest extends munit.FunSuite:
     assertBodyError("while true { a }", 2, 14, "expected unit, got int")
 
   test("while true without a break is never"):
-    assertEquals(checkedBody("while true { }; 1"), "{ while true { () }; 1 }")
+    assertEquals(checkedBody("while true { }; ()"), "{ while true { () }; () }")
     assertEquals(shownBody(checkSource(beforeMain("fn g() -> int { while true { return 1 } }")).functions(0)),
       "{ while true { return 1 } }")
     assertEquals(shownBody(checkSource(beforeMain("fn g() -> int { while (true) { continue } }")).functions(0)),
@@ -609,8 +612,8 @@ class CheckerTest extends munit.FunSuite:
     assertBodyError("while (break) { }", 2, 8, "break")
 
   test("break and continue are never"):
-    assertEquals(checkedBody("while a == 1 { let x: int = break; continue; 1 }"),
-      "{ while ($0 == 1) { $1 = break; continue; 1 } }")
+    assertEquals(checkedBody("while a == 1 { let x: int = break; continue; () }"),
+      "{ while ($0 == 1) { $1 = break; continue; () } }")
     assertEquals(checkedBody("while true { let x = if a == 1 { break } else { 2 } }"),
       "{ while true { $1 = if ($0 == 1) { break } else { 2 }; () } }")
 
@@ -627,7 +630,7 @@ class CheckerTest extends munit.FunSuite:
     assertEquals(shownBody(f), "{ #0() }")
     assertEquals(shownBody(checkSource("fn g() -> never { while true { } }\nfn main() -> int { g() }").functions(1)),
       "{ #0() }")
-    assertEquals(checkedBody("stop(); 1", "\nfn stop() -> never { stop() }"), "{ #3(); 1 }")
+    assertEquals(checkedBody("stop(); ()", "\nfn stop() -> never { stop() }"), "{ #3(); () }")
 
   test("a never function must not end"):
     assertError(beforeMain("fn g() -> never { }"), 1, 4, "function must not end: g")

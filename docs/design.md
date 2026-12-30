@@ -42,17 +42,13 @@ Bit operators bind tighter than comparisons, unlike in C. `+=` and its relatives
 
 ## 2. Newlines and blocks
 
-The lexer only records on each token whether a newline came before it. The parser does the rest:
-
-1. After a complete operand, an expression stops if the next token follows a newline, unless that token is `.` or the parser is directly inside `(` or `[`.
-2. After an infix operator, `=`, `=>` or `,`, a newline is ignored.
-3. Entering `{` turns newlines back on; leaving it restores the previous setting.
-4. Parameters and arguments are separated by commas, with none after the last. Struct fields, variants and match arms are separated by a comma or a newline.
-5. An opening `{` is on the same line as its `fn`, `if`, `else`, `while`, `for` or `match`. `else` may start the line after `}`. `else if` is allowed, also with a newline between the two.
-6. `;` means exactly what a newline between statements means. Extra ones are allowed, like empty lines.
+1. Directly inside `(` or `[`, a newline does not end an expression. A `{` makes newlines count again, until its `}`.
+2. Elsewhere, a newline ends a complete expression, unless the next line starts with `.`. An expression is not complete after an operator, `=`, `=>` or `,`. `return` is complete on its own, so its value starts on the same line.
+3. Between statements, a newline and `;` mean the same. Extra ones are allowed. `else` may start the line after `}`, and the `if` of an `else if` the line after `else`.
+4. Struct fields, variants and match arms are separated by a comma or a newline. Parameters and arguments are separated by commas, with none after the last.
+5. An opening `{` is on the line of its `fn`, `if`, `else`, `while`, `for` or `match`.
+6. A struct literal directly in the head of `if`, `while`, `for` or `match` needs parentheses, unless it is inside `()` or `[]`.
 7. A statement may not start with `-` followed by a space.
-8. The value of `return` starts on the same line. There is none before a newline, `}`, `)`, `,` or `;`.
-9. A struct literal directly in the head of `if`, `while`, `for` or `match` needs parentheses. Being inside `()` or `[]` lifts this.
 
 **Values.** A block's value is its last expression. Statements have type `unit`, as does a block ending in a declaration or assignment. An expression statement whose type is not `unit` or `never` is an error; `let _ = f()` discards explicitly, and declares nothing. `if` without `else` has type `unit`, and so must its body.
 
@@ -63,7 +59,7 @@ The lexer only records on each token whether a newline came before it. The parse
 - Overflow and division by zero panic, as do the smallest value `/` or `%` -1, and shifts by a negative amount or by the width or more. `<<` discards the high bits; `>>` on `int` keeps the sign. `wrapping_add` and `wrapping_mul` are functions.
 - A string literal is on one line and may contain any byte except control characters. `\0` waits for strings that are more than the message of a `panic`.
 - `'a'` is an ASCII-only `u8`. Escapes: `\n \t \r \\ \" \' \0`.
-- `never` is the type of `return`, `break`, `continue`, `panic(...)`, `exit(code)` and `while true` without `break`. Joined with `T` it gives `T`. A block containing a `never` statement is `never`, and its last expression may have any type. Declarations and assignments are `unit`, and operators and calls keep their own type, even when a part of them is `never`. Functions may declare `-> never`. It cannot be a type argument.
+- `never` is the type of `return`, `break`, `continue`, `panic(...)`, `exit(code)` and `while true` without `break`. Joined with `T` it gives `T`. A block containing a `never` statement is `never`. A last expression after that statement is an unused value, so it must be `unit` or `never`. Declarations and assignments are `unit`, and operators and calls keep their own type, even when a part of them is `never`. Functions may declare `-> never`. It cannot be a type argument.
 - `if` with an `else` takes the type of the branch that is not `never`. The condition is a `bool`; no other type stands in for one.
 - `==` works on integers, `bool`, `str` by content, pointers by address, and enums where no variant has a payload. Everything else is an error.
 - Shadowing is allowed in an inner scope, not in the same one.

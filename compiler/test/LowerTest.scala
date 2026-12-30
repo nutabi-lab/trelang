@@ -260,7 +260,7 @@ class LowerTest extends munit.FunSuite:
     """)
 
   test("nothing after a return is kept"):
-    assertBody("return one()\nprint_int(1)\n2", """
+    assertBody("return one()\nprint_int(1)\nreturn 2", """
       t0: int = one()
       return t0
     """)
@@ -352,7 +352,7 @@ class LowerTest extends munit.FunSuite:
     """)
 
   test("nothing follows an if whose branches both return"):
-    assertFunction("fn f(c: bool) -> int { if c { return 1 } else { return 2 }; print_int(3); 4 }", """
+    assertFunction("fn f(c: bool) -> int { if c { return 1 } else { return 2 }; print_int(3) }", """
       branch t0, b1, b2
       b1:
       t2: int = 1
@@ -363,7 +363,7 @@ class LowerTest extends munit.FunSuite:
     """)
 
   test("nothing of an if after a return is kept"):
-    assertFunction("fn f(c: bool) -> int { return 1; if c { 2 } else { 3 } }", """
+    assertFunction("fn f(c: bool) -> int { return 1; if c { print_int(2) } else { print_int(3) } }", """
       t1: int = 1
       return t1
     """)
@@ -598,7 +598,7 @@ class LowerTest extends munit.FunSuite:
     """)
 
   test("nothing follows an exit"):
-    assertBody("exit(3); 1", """
+    assertBody("exit(3); print_int(1)", """
       t0: int = 3
       exit(t0)
       unreachable

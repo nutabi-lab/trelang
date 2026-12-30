@@ -117,8 +117,9 @@ private class Checker(program: tree.Program, file: Int):
     var isNever = false
     for i <- 0 until count do
       if checkStmt(block.statements(i), statements) == typed.neverType then isNever = true
-    // Nothing is expected of a value that is never reached.
-    val value = checkBlockValue(block.pos, trailing, if isNever then noType else expected)
+    val value =
+      if isNever then checkUnreachedValue(block.pos, trailing)
+      else checkBlockValue(block.pos, trailing, expected)
     val blockType = if isNever then typed.neverType else value.typeId
     typed.TypedExpr(block.pos, blockType, typed.TypedExprKind.Block(statements, value))
 
@@ -132,6 +133,12 @@ private class Checker(program: tree.Program, file: Int):
   def checkBlockValue(blockPos: errors.Pos, value: Option[tree.Expr], expected: Int): typed.TypedExpr =
     value match
       case Some(expr) => checkExprExpecting(expr, expected)
+      case None => unitValue(blockPos)
+
+  // A value after a never statement is never reached, so it is unused.
+  def checkUnreachedValue(blockPos: errors.Pos, value: Option[tree.Expr]): typed.TypedExpr =
+    value match
+      case Some(expr) => checkUnusedValue(expr)
       case None => unitValue(blockPos)
 
   // Statements

@@ -1,0 +1,9 @@
+// expect-error: 4:9 let _
+fn difference(a: int, b: int) -> int {
+    return a
+        -b
+}
+
+fn main() -> int {
+    difference(7, 2)
+}

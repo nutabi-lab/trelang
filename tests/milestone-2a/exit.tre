@@ -8,5 +8,4 @@ fn stop(code: int) -> never {
 fn main() -> int {
     stop(7)
     print_int(2)
-    0
 }
