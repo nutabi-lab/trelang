@@ -2,7 +2,7 @@
 fn one() -> int {
     let f = 1
     return f
-    (2)
+    ()
 }
 
 fn main() -> int {
