@@ -102,7 +102,7 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
 
   def parseExprStmt(): tree.Stmt =
     val expr = parseExpr(0)
-    if isAssignment(current().kind) && !current().newlineBefore then parseAssign(expr)
+    if isAssignment(current().kind) && !newlineStops() then parseAssign(expr)
     else tree.Stmt(expr.pos, tree.StmtKind.Expression(expr))
 
   def parseAssign(target: tree.Expr): tree.Stmt =
@@ -284,7 +284,7 @@ private class Parser(tokens: ArrayBuffer[lexer.Token]):
 
   // Whether a return has no value.
   def returnEnds(): Boolean =
-    current().newlineBefore ||
+    newlineStops() ||
     at(lexer.TokenKind.RightBrace) ||
     at(lexer.TokenKind.RightParen) ||
     at(lexer.TokenKind.Comma) ||

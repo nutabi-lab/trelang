@@ -432,9 +432,11 @@ class ParserTest extends munit.FunSuite:
     assertEquals(grouped("((1)\n+ 2)"), "(1 + 2)")
     assertEquals(grouped("f(g(1)\n+ 2)"), "f((g(1) + 2))")
 
-  test("the value of return starts on the same line"):
+  test("the value of return starts on the same line, except inside parentheses"):
     assertEquals(statements("return\n1"), List("return", "1"))
-    assertEquals(errorInFunction("(return\n1)"), (3, 1))
+    assertEquals(statements("(return\n1)"), List("return 1"))
+    assertEquals(statements("(return\n)"), List("return"))
+    assertEquals(statements("({ return\n1 })"), List("{ return; 1 }"))
 
   test("the { of a function is on the same line"):
     assertEquals(errorAt("fn f() -> int\n{ return 1 }"), (2, 1))
